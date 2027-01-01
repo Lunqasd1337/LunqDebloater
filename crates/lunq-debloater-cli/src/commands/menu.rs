@@ -29,7 +29,7 @@ impl fmt::Display for MenuAction {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let label = match self {
             Self::RemoveInteractive => "Remove packages (interactive checklist)",
-            Self::RemovePreset => "Remove using built-in preset (safe_bloat / gaming_clean)",
+            Self::RemovePreset => "Remove using built-in preset (LUNQTWEAKS)",
             Self::OneDrive => "Remove Microsoft OneDrive (OneDriveSetup.exe /uninstall)",
             Self::Scan => "Scan installed & provisioned packages",
             Self::OneDriveStatus => "Scan Microsoft OneDrive status",
@@ -284,6 +284,16 @@ fn run_preset_remove(engine: &UwpEngine, is_elevated: bool, quiet: bool, cancel:
         Err(_) => return,
     };
 
+    let in_use_choice = match Select::new(
+        "If a selected package is currently running:",
+        vec![InUseChoice::Terminate, InUseChoice::Defer],
+    )
+    .prompt()
+    {
+        Ok(choice) => choice,
+        Err(_) => return,
+    };
+
     let (anti_resurrection, default_user) = match Confirm::new(
         "Also enable anti-resurrection (26H2 Store policy + CloudContent + 6 CDM keys)?",
     )
@@ -311,7 +321,10 @@ fn run_preset_remove(engine: &UwpEngine, is_elevated: bool, quiet: bool, cancel:
         preset: Some(selected.id),
         interactive: false,
         mode: CliRemovalMode::Safe,
-        in_use: CliInUsePolicy::Defer,
+        in_use: match in_use_choice {
+            InUseChoice::Defer => CliInUsePolicy::Defer,
+            InUseChoice::Terminate => CliInUsePolicy::Terminate,
+        },
         dry_run: false,
         yes: false,
         no_restore_point: false,
@@ -529,8 +542,7 @@ mod tests {
     fn builds_preset_choices_from_builtin_presets() {
         let presets = builtin_presets();
         let choices = build_preset_choices(&presets);
-        assert_eq!(choices.len(), presets.len());
-        assert!(choices.iter().any(|c| c.id == "safe_bloat"));
-        assert!(choices.iter().any(|c| c.id == "gaming_clean"));
+        assert_eq!(choices.len(), 1);
+        assert_eq!(choices[0].id, "LUNQTWEAKS");
     }
 }

@@ -33,7 +33,7 @@ Optional launcher flags:
 & ([scriptblock]::Create((irm "https://raw.githubusercontent.com/Lunqasd1337/LunqDebloater/main/scripts/run.ps1"))) -Install
 
 # Run a read-only / dry-run command without UAC elevation
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/Lunqasd1337/LunqDebloater/main/scripts/run.ps1"))) -NoElevate -CommandArgs "remove", "--preset", "safe_bloat", "--dry-run"
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/Lunqasd1337/LunqDebloater/main/scripts/run.ps1"))) -NoElevate -CommandArgs "remove", "--preset", "LUNQTWEAKS", "--dry-run"
 ```
 
 ### Manual Download
@@ -47,7 +47,7 @@ Optional launcher flags:
    ```powershell
    .\lunq-debloater.exe preflight
    .\lunq-debloater.exe scan --risk removable
-   .\lunq-debloater.exe remove --preset safe_bloat --dry-run
+   .\lunq-debloater.exe remove --preset LUNQTWEAKS --dry-run
    ```
 4. To execute removals manually, run an **elevated** terminal (or use `remove --interactive` for a multi-select checklist).
 
@@ -67,7 +67,7 @@ Optional launcher flags:
   - [Handled HRESULT Codes](#handled-hresult-codes)
   - [Guard Policy & Dependency Graph](#guard-policy--dependency-graph)
   - [Metadata Enrichment (`ScanOptions`)](#metadata-enrichment-scanoptions)
-  - [Presets System (`safe_bloat`, `gaming_clean`, custom JSON)](#presets-system)
+  - [Presets System (`LUNQTWEAKS`, custom JSON)](#presets-system)
   - [Audit Journal & Soft Restore](#audit-journal--soft-restore)
   - [Opt-In Anti-Resurrection Module](#opt-in-anti-resurrection-module)
 - [Complete CLI Reference (`lunq-debloater.exe`)](#complete-cli-reference-lunq-debloaterexe)
@@ -255,13 +255,11 @@ Uses Kahn's algorithm with deterministic `BTreeSet` tie-breaking so dependent ap
 
 ### Presets System
 
-Two built-in conservative presets ship in `presets.rs` (wildcard matching supports case-insensitive `*` and `?`):
+The built-in preset ships in `presets.rs` (wildcard matching supports case-insensitive `*` and `?`):
 
-- **`safe_bloat`** (`Safe Consumer Bloat`, mode: `Safe`):
-  - Includes: `Clipchamp.Clipchamp*`, `Microsoft.MicrosoftSolitaireCollection*`, `Microsoft.BingNews*`, `Microsoft.BingWeather*`, `Microsoft.Microsoft3DViewer*`, `Microsoft.MixedReality.Portal*`, `Microsoft.SkypeApp*`, `Microsoft.Todos*`, `Microsoft.PowerAutomateDesktop*`, `Microsoft.ZuneMusic*`, `Microsoft.ZuneVideo*`, `Microsoft.People*`, `Microsoft.WindowsFeedbackHub*`, `Microsoft.GetHelp*`, `Microsoft.Getstarted*`.
-  - Excludes: `Microsoft.WindowsStore*`, `Microsoft.StorePurchaseApp*`.
-- **`gaming_clean`** (`Gaming Clean`, mode: `Safe`):
-  - Includes the same 15 consumer bloat patterns.
+- **`LUNQTWEAKS`** (mode: `Safe`, `remove_onedrive: true`):
+  - Includes 25 UWP packages: `Clipchamp.Clipchamp*`, `MSTeams*`, `Microsoft.BingNews*`, `Microsoft.BingSearch*`, `Microsoft.BingWeather*`, `Microsoft.Edge.GameAssist*`, `Microsoft.GetHelp*`, `Microsoft.MicrosoftOfficeHub*`, `Microsoft.MicrosoftSolitaireCollection*`, `Microsoft.MicrosoftStickyNotes*`, `Microsoft.OutlookForWindows*`, `Microsoft.Paint*`, `Microsoft.PowerAutomateDesktop*`, `Microsoft.StartExperiencesApp*`, `Microsoft.Todos*`, `Microsoft.WidgetsPlatformRuntime*`, `Microsoft.Windows.DevHome*`, `Microsoft.WindowsAlarms*`, `Microsoft.WindowsCamera*`, `Microsoft.WindowsFeedbackHub*`, `Microsoft.WindowsSoundRecorder*`, `Microsoft.YourPhone*`, `MicrosoftCorporationII.QuickAssist*`, `MicrosoftWindows.Client.WebExperience*`, `MicrosoftWindows.CrossDevice*`.
+  - Also uninstalls **Microsoft OneDrive** (`OneDriveSetup.exe /uninstall`, automatically skipped if already uninstalled).
   - Excludes: `*Xbox*`, `Microsoft.GamingApp*`, `Microsoft.GamingServices*`, `Microsoft.WindowsStore*`, `Microsoft.StorePurchaseApp*`, `Microsoft.VP9VideoExtensions*`, `Microsoft.HEVCVideoExtension*`, `Microsoft.AV1VideoExtension*`.
 
 **Custom Preset JSON Schema** (export with `lunq-debloater presets export`, edit, and run with `--preset .\custom.json`):
@@ -279,7 +277,8 @@ Two built-in conservative presets ship in `presets.rs` (wildcard matching suppor
   "exclude_patterns": [
     "*Xbox*",
     "Microsoft.WindowsStore*"
-  ]
+  ],
+  "remove_onedrive": false
 }
 ```
 
@@ -372,7 +371,7 @@ Enumerates installed/provisioned packages and classifies them via `DefaultGuardP
 | `--sizes` | Calculate on-disk package directory sizes |
 
 #### `presets`
-- `lunq-debloater presets list` — list built-in presets (`safe_bloat`, `gaming_clean`).
+- `lunq-debloater presets list` — list built-in presets (`LUNQTWEAKS`).
 - `lunq-debloater presets show <ID>` — show include/exclude patterns.
 - `lunq-debloater presets export <ID> <OUTPUT.json>` — export a preset to JSON.
 
@@ -424,11 +423,11 @@ lunq-debloater scan --risk removable --localize --sizes --format json |
     Select-Object -First 10 family_name, disk_size_bytes
 
 # Export, customize, and preview a preset without touching Xbox or Edge
-lunq-debloater presets export gaming_clean .\custom.json
+lunq-debloater presets export LUNQTWEAKS .\custom.json
 lunq-debloater remove --preset .\custom.json --extra-critical Microsoft.MicrosoftEdge.Stable --dry-run
 
 # Automated headless execution (Admin terminal)
-lunq-debloater --format json -q remove --preset gaming_clean --yes --journal .\run.json > .\result.json
+lunq-debloater --format json -q remove --preset LUNQTWEAKS --yes --journal .\run.json > .\result.json
 ```
 
 ### Semantic Exit Codes
@@ -473,7 +472,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         calculate_disk_size: false,
     }, &policy)?;
 
-    let preset = builtin_presets().into_iter().find(|p| p.id == "gaming_clean").unwrap();
+    let preset = builtin_presets().into_iter().find(|p| p.id == "LUNQTWEAKS").unwrap();
     let targets = preset.match_packages(&packages);
 
     let plan = engine.build_plan(
@@ -552,7 +551,7 @@ cmd.exe /c 'call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Aux
    $cli = ".\target\debug\lunq-debloater.exe"
    & $cli preflight
    & $cli scan --risk removable --localize --sizes
-   & $cli remove --preset gaming_clean --dry-run
+   & $cli remove --preset LUNQTWEAKS --dry-run
    & $cli remove *StartMenuExperienceHost* --dry-run   # Expect exit code 4
    & $cli remove *ZuneMusic* --yes                     # Expect exit code 3 (without Admin)
    ```

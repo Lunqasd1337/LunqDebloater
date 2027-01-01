@@ -33,7 +33,7 @@ irm "https://raw.githubusercontent.com/Lunqasd1337/LunqDebloater/main/scripts/ru
 & ([scriptblock]::Create((irm "https://raw.githubusercontent.com/Lunqasd1337/LunqDebloater/main/scripts/run.ps1"))) -Install
 
 # Запустить read-only / dry-run команду без запроса UAC
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/Lunqasd1337/LunqDebloater/main/scripts/run.ps1"))) -NoElevate -CommandArgs "remove", "--preset", "safe_bloat", "--dry-run"
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/Lunqasd1337/LunqDebloater/main/scripts/run.ps1"))) -NoElevate -CommandArgs "remove", "--preset", "LUNQTWEAKS", "--dry-run"
 ```
 
 ### Ручное скачивание
@@ -47,7 +47,7 @@ irm "https://raw.githubusercontent.com/Lunqasd1337/LunqDebloater/main/scripts/ru
    ```powershell
    .\lunq-debloater.exe preflight
    .\lunq-debloater.exe scan --risk removable
-   .\lunq-debloater.exe remove --preset safe_bloat --dry-run
+   .\lunq-debloater.exe remove --preset LUNQTWEAKS --dry-run
    ```
 4. Для фактического удаления вручную запустите терминал **от имени администратора** (или используйте интерактивный выбор `remove --interactive`).
 
@@ -67,7 +67,7 @@ irm "https://raw.githubusercontent.com/Lunqasd1337/LunqDebloater/main/scripts/ru
   - [Обрабатываемые HRESULT-коды](#обрабатываемые-hresult-коды)
   - [Guard-политика и граф зависимостей](#guard-политика-и-граф-зависимостей)
   - [Обогащение метаданных (`ScanOptions`)](#обогащение-метаданных-scanoptions)
-  - [Система пресетов (`safe_bloat`, `gaming_clean`, JSON)](#система-пресетов)
+  - [Система пресетов (`LUNQTWEAKS`, JSON)](#система-пресетов)
   - [Журнал удалений и мягкий откат](#журнал-удалений-и-мягкий-откат)
   - [Опциональный модуль Anti-Resurrection](#опциональный-модуль-anti-resurrection)
 - [Полный справочник CLI (`lunq-debloater.exe`)](#полный-справочник-cli-lunq-debloaterexe)
@@ -255,13 +255,11 @@ flowchart TD
 
 ### Система пресетов
 
-В `presets.rs` встроены 2 безопасных пресета (шаблоны регистронезависимые, поддерживают `*` и `?`):
+В `presets.rs` встроен пресет **`LUNQTWEAKS`** (шаблоны регистронезависимые, поддерживают `*` и `?`):
 
-- **`safe_bloat`** (`Safe Consumer Bloat`, режим: `Safe`):
-  - Включает: `Clipchamp.Clipchamp*`, `Microsoft.MicrosoftSolitaireCollection*`, `Microsoft.BingNews*`, `Microsoft.BingWeather*`, `Microsoft.Microsoft3DViewer*`, `Microsoft.MixedReality.Portal*`, `Microsoft.SkypeApp*`, `Microsoft.Todos*`, `Microsoft.PowerAutomateDesktop*`, `Microsoft.ZuneMusic*`, `Microsoft.ZuneVideo*`, `Microsoft.People*`, `Microsoft.WindowsFeedbackHub*`, `Microsoft.GetHelp*`, `Microsoft.Getstarted*`.
-  - Исключает: `Microsoft.WindowsStore*`, `Microsoft.StorePurchaseApp*`.
-- **`gaming_clean`** (`Gaming Clean`, режим: `Safe`):
-  - Включает те же 15 потребительских шаблонов.
+- **`LUNQTWEAKS`** (режим: `Safe`, `remove_onedrive: true`):
+  - Включает 25 UWP-пакетов: `Clipchamp.Clipchamp*`, `MSTeams*`, `Microsoft.BingNews*`, `Microsoft.BingSearch*`, `Microsoft.BingWeather*`, `Microsoft.Edge.GameAssist*`, `Microsoft.GetHelp*`, `Microsoft.MicrosoftOfficeHub*`, `Microsoft.MicrosoftSolitaireCollection*`, `Microsoft.MicrosoftStickyNotes*`, `Microsoft.OutlookForWindows*`, `Microsoft.Paint*`, `Microsoft.PowerAutomateDesktop*`, `Microsoft.StartExperiencesApp*`, `Microsoft.Todos*`, `Microsoft.WidgetsPlatformRuntime*`, `Microsoft.Windows.DevHome*`, `Microsoft.WindowsAlarms*`, `Microsoft.WindowsCamera*`, `Microsoft.WindowsFeedbackHub*`, `Microsoft.WindowsSoundRecorder*`, `Microsoft.YourPhone*`, `MicrosoftCorporationII.QuickAssist*`, `MicrosoftWindows.Client.WebExperience*`, `MicrosoftWindows.CrossDevice*`.
+  - Дополнительно удаляет **Microsoft OneDrive** (`OneDriveSetup.exe /uninstall`; автоматически пропускается, если уже удалён).
   - Исключает: `*Xbox*`, `Microsoft.GamingApp*`, `Microsoft.GamingServices*`, `Microsoft.WindowsStore*`, `Microsoft.StorePurchaseApp*`, `Microsoft.VP9VideoExtensions*`, `Microsoft.HEVCVideoExtension*`, `Microsoft.AV1VideoExtension*`.
 
 **Схема пользовательского JSON-пресета** (экспортируйте через `presets export`, отредактируйте и передайте в `--preset .\custom.json`):
@@ -279,7 +277,8 @@ flowchart TD
   "exclude_patterns": [
     "*Xbox*",
     "Microsoft.WindowsStore*"
-  ]
+  ],
+  "remove_onedrive": false
 }
 ```
 
@@ -372,7 +371,7 @@ lunq-debloater preflight --format json
 | `--sizes` | Подсчёт размера каталогов пакетов на диске |
 
 #### `presets`
-- `lunq-debloater presets list` — список встроенных пресетов (`safe_bloat`, `gaming_clean`).
+- `lunq-debloater presets list` — список встроенных пресетов (`LUNQTWEAKS`).
 - `lunq-debloater presets show <ID>` — подробные правила включения/исключения.
 - `lunq-debloater presets export <ID> <OUTPUT.json>` — экспорт пресета в JSON-файл.
 
@@ -424,11 +423,11 @@ lunq-debloater scan --risk removable --localize --sizes --format json |
     Select-Object -First 10 family_name, disk_size_bytes
 
 # Экспорт, редактирование и проверка своего пресета с защитой Edge
-lunq-debloater presets export gaming_clean .\custom.json
+lunq-debloater presets export LUNQTWEAKS .\custom.json
 lunq-debloater remove --preset .\custom.json --extra-critical Microsoft.MicrosoftEdge.Stable --dry-run
 
 # Автоматизированное удаление без интерактивных запросов (терминал от имени администратора)
-lunq-debloater --format json -q remove --preset gaming_clean --yes --journal .\run.json > .\result.json
+lunq-debloater --format json -q remove --preset LUNQTWEAKS --yes --journal .\run.json > .\result.json
 ```
 
 ### Семантические коды возврата
@@ -473,7 +472,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         calculate_disk_size: false,
     }, &policy)?;
 
-    let preset = builtin_presets().into_iter().find(|p| p.id == "gaming_clean").unwrap();
+    let preset = builtin_presets().into_iter().find(|p| p.id == "LUNQTWEAKS").unwrap();
     let targets = preset.match_packages(&packages);
 
     let plan = engine.build_plan(
@@ -552,7 +551,7 @@ cmd.exe /c 'call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Aux
    $cli = ".\target\debug\lunq-debloater.exe"
    & $cli preflight
    & $cli scan --risk removable --localize --sizes
-   & $cli remove --preset gaming_clean --dry-run
+   & $cli remove --preset LUNQTWEAKS --dry-run
    & $cli remove *StartMenuExperienceHost* --dry-run   # Ожидаемый код выхода: 4
    & $cli remove *ZuneMusic* --yes                     # Ожидаемый код выхода: 3 (без админа)
    ```

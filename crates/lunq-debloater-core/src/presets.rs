@@ -12,6 +12,9 @@ pub struct Preset {
     pub mode: RemovalMode,
     pub family_name_patterns: Vec<String>,
     pub exclude_patterns: Vec<String>,
+    /// Also uninstall Microsoft OneDrive (`OneDriveSetup.exe /uninstall`) when applying this preset.
+    #[serde(default)]
+    pub remove_onedrive: bool,
 }
 
 impl Preset {
@@ -42,47 +45,43 @@ impl Preset {
     }
 }
 
-/// Built-in conservative presets for Windows 11 26H2.
+/// Built-in presets shipped with `LunqDebloater`.
 pub fn builtin_presets() -> Vec<Preset> {
-    let common_bloat: Vec<String> = vec![
-        "Clipchamp.Clipchamp*",
-        "Microsoft.MicrosoftSolitaireCollection*",
-        "Microsoft.BingNews*",
-        "Microsoft.BingWeather*",
-        "Microsoft.Microsoft3DViewer*",
-        "Microsoft.MixedReality.Portal*",
-        "Microsoft.SkypeApp*",
-        "Microsoft.Todos*",
-        "Microsoft.PowerAutomateDesktop*",
-        "Microsoft.ZuneMusic*",
-        "Microsoft.ZuneVideo*",
-        "Microsoft.People*",
-        "Microsoft.WindowsFeedbackHub*",
-        "Microsoft.GetHelp*",
-        "Microsoft.Getstarted*",
-    ]
-    .into_iter()
-    .map(String::from)
-    .collect();
-
-    let safe_bloat = Preset {
-        id: "safe_bloat".to_string(),
-        name: "Safe Consumer Bloat".to_string(),
-        description: "Removes common pre-installed consumer apps without touching Xbox, Store, or system packages.".to_string(),
+    let lunqtweaks = Preset {
+        id: "LUNQTWEAKS".to_string(),
+        name: "LUNQTWEAKS".to_string(),
+        description: "Removes 25 consumer/telemetry UWP apps (Widgets, WebExperience, Teams, Copilot, Bing, Outlook, Paint, YourPhone, etc.) and Microsoft OneDrive, while preserving Store, Xbox, Gaming Services, and video codecs.".to_string(),
         mode: RemovalMode::Safe,
-        family_name_patterns: common_bloat.clone(),
-        exclude_patterns: vec![
-            "Microsoft.WindowsStore*".to_string(),
-            "Microsoft.StorePurchaseApp*".to_string(),
-        ],
-    };
-
-    let gaming_clean = Preset {
-        id: "gaming_clean".to_string(),
-        name: "Gaming Clean".to_string(),
-        description: "Removes consumer bloat while preserving Xbox, Gaming Services, Store, and video codec extensions.".to_string(),
-        mode: RemovalMode::Safe,
-        family_name_patterns: common_bloat,
+        family_name_patterns: vec![
+            "Clipchamp.Clipchamp*",
+            "MSTeams*",
+            "Microsoft.BingNews*",
+            "Microsoft.BingSearch*",
+            "Microsoft.BingWeather*",
+            "Microsoft.Edge.GameAssist*",
+            "Microsoft.GetHelp*",
+            "Microsoft.MicrosoftOfficeHub*",
+            "Microsoft.MicrosoftSolitaireCollection*",
+            "Microsoft.MicrosoftStickyNotes*",
+            "Microsoft.OutlookForWindows*",
+            "Microsoft.Paint*",
+            "Microsoft.PowerAutomateDesktop*",
+            "Microsoft.StartExperiencesApp*",
+            "Microsoft.Todos*",
+            "Microsoft.WidgetsPlatformRuntime*",
+            "Microsoft.Windows.DevHome*",
+            "Microsoft.WindowsAlarms*",
+            "Microsoft.WindowsCamera*",
+            "Microsoft.WindowsFeedbackHub*",
+            "Microsoft.WindowsSoundRecorder*",
+            "Microsoft.YourPhone*",
+            "MicrosoftCorporationII.QuickAssist*",
+            "MicrosoftWindows.Client.WebExperience*",
+            "MicrosoftWindows.CrossDevice*",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect(),
         exclude_patterns: vec![
             "*Xbox*".to_string(),
             "Microsoft.GamingApp*".to_string(),
@@ -93,9 +92,10 @@ pub fn builtin_presets() -> Vec<Preset> {
             "Microsoft.HEVCVideoExtension*".to_string(),
             "Microsoft.AV1VideoExtension*".to_string(),
         ],
+        remove_onedrive: true,
     };
 
-    vec![safe_bloat, gaming_clean]
+    vec![lunqtweaks]
 }
 
 /// Case-insensitive wildcard matcher supporting `*` and `?`.
@@ -189,7 +189,11 @@ mod tests {
     #[test]
     fn builtin_presets_stay_safe_and_preserve_protected_packages() {
         let presets = builtin_presets();
-        assert_eq!(presets.len(), 2);
+        assert_eq!(presets.len(), 1);
+        assert_eq!(presets[0].id, "LUNQTWEAKS");
+        assert_eq!(presets[0].name, "LUNQTWEAKS");
+        assert_eq!(presets[0].family_name_patterns.len(), 25);
+        assert!(presets[0].remove_onedrive);
 
         let protected = vec![
             dummy_pkg(
@@ -233,6 +237,19 @@ mod tests {
                 preset.id
             );
         }
+
+        let target_samples = vec![
+            dummy_pkg(
+                "MicrosoftWindows.Client.WebExperience",
+                "MicrosoftWindows.Client.WebExperience_cw5n1h2txyewy",
+            ),
+            dummy_pkg(
+                "Microsoft.WidgetsPlatformRuntime",
+                "Microsoft.WidgetsPlatformRuntime_8wekyb3d8bbwe",
+            ),
+            dummy_pkg("MSTeams", "MSTeams_8wekyb3d8bbwe"),
+        ];
+        assert_eq!(presets[0].match_packages(&target_samples).len(), 3);
     }
 
     #[test]
@@ -241,5 +258,17 @@ mod tests {
         let json = original.to_json().expect("serialize preset");
         let parsed = Preset::from_json(&json).expect("deserialize preset");
         assert_eq!(original, parsed);
+
+        // Legacy JSON without `remove_onedrive` must default to false.
+        let legacy = r#"{
+            "id": "custom",
+            "name": "Custom",
+            "description": "Legacy",
+            "mode": "Safe",
+            "family_name_patterns": ["Microsoft.BingNews*"],
+            "exclude_patterns": []
+        }"#;
+        let parsed_legacy = Preset::from_json(legacy).expect("deserialize legacy preset");
+        assert!(!parsed_legacy.remove_onedrive);
     }
 }

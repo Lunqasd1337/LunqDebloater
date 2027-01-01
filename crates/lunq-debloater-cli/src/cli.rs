@@ -152,7 +152,7 @@ pub enum PresetAction {
 
     /// Show detailed rules for a built-in preset.
     Show {
-        /// Preset identifier (e.g. `safe_bloat`, `gaming_clean`).
+        /// Preset identifier (e.g. `LUNQTWEAKS`).
         id: String,
     },
 
@@ -170,7 +170,7 @@ pub struct RemoveArgs {
     /// Package FullName, FamilyName (PFN), or wildcard patterns (e.g. `*Clipchamp*`).
     pub targets: Vec<String>,
 
-    /// Built-in preset ID (`safe_bloat`, `gaming_clean`) or path to a JSON preset file.
+    /// Built-in preset ID (`LUNQTWEAKS`) or path to a JSON preset file.
     #[arg(long)]
     pub preset: Option<String>,
 
@@ -332,7 +332,7 @@ mod tests {
             "-vv",
             "remove",
             "--preset",
-            "gaming_clean",
+            "LUNQTWEAKS",
             "--dry-run",
             "--extra-critical",
             "Microsoft.MicrosoftEdge.Stable",
@@ -343,7 +343,7 @@ mod tests {
         assert_eq!(cli.verbose, 2);
         match cli.command {
             Some(Commands::Remove(args)) => {
-                assert_eq!(args.preset.as_deref(), Some("gaming_clean"));
+                assert_eq!(args.preset.as_deref(), Some("LUNQTWEAKS"));
                 assert!(args.dry_run);
                 assert_eq!(args.mode, CliRemovalMode::Safe);
                 assert_eq!(args.extra_critical, vec!["Microsoft.MicrosoftEdge.Stable"]);
@@ -406,7 +406,7 @@ mod tests {
             "lunq-debloater",
             "remove",
             "--preset",
-            "gaming_clean",
+            "LUNQTWEAKS",
             "--anti-resurrection",
             "--default-user",
             "--dry-run",

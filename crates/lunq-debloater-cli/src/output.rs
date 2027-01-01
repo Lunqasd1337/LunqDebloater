@@ -123,14 +123,22 @@ pub fn print_presets(presets: &[Preset], format: OutputFormat) {
     }
 
     let mut table = new_table();
-    table.set_header(vec!["ID", "Name", "Mode", "Patterns", "Description"]);
+    table.set_header(vec![
+        "ID",
+        "Name",
+        "Mode",
+        "Patterns",
+        "OneDrive",
+        "Description",
+    ]);
     for preset in presets {
         table.add_row(vec![
-            preset.id.clone(),
-            preset.name.clone(),
-            format!("{:?}", preset.mode),
-            preset.family_name_patterns.len().to_string(),
-            preset.description.clone(),
+            Cell::new(&preset.id),
+            Cell::new(&preset.name),
+            Cell::new(format!("{:?}", preset.mode)),
+            Cell::new(preset.family_name_patterns.len().to_string()),
+            bool_cell(preset.remove_onedrive),
+            Cell::new(&preset.description),
         ]);
     }
     println!("{table}");
@@ -142,9 +150,17 @@ pub fn print_preset_detail(preset: &Preset, format: OutputFormat) {
         return;
     }
 
-    println!("Preset: {} ({})", preset.name, preset.id);
-    println!("Mode  : {:?}", preset.mode);
-    println!("Desc  : {}", preset.description);
+    println!("Preset  : {} ({})", preset.name, preset.id);
+    println!("Mode    : {:?}", preset.mode);
+    println!(
+        "OneDrive: {}",
+        if preset.remove_onedrive {
+            "yes (OneDriveSetup.exe /uninstall)"
+        } else {
+            "no"
+        }
+    );
+    println!("Desc    : {}", preset.description);
     println!("\nInclude patterns:");
     for pat in &preset.family_name_patterns {
         println!("  + {pat}");
@@ -625,7 +641,9 @@ mod tests {
         let parsed: serde_json::Value =
             serde_json::from_str(&presets_json).expect("valid preset JSON");
         assert!(parsed.is_array());
-        assert_eq!(parsed.as_array().unwrap().len(), 2);
+        assert_eq!(parsed.as_array().unwrap().len(), 1);
+        assert_eq!(parsed[0]["id"], "LUNQTWEAKS");
+        assert_eq!(parsed[0]["remove_onedrive"], true);
 
         let env = EnvironmentCheck {
             is_elevated: false,

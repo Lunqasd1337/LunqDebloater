@@ -7,14 +7,18 @@ use std::sync::Arc;
 use inquire::{Confirm, MultiSelect};
 use lunq_debloater_core::presets::wildcard_match;
 use lunq_debloater_core::{
-    builtin_presets, AntiResurrectionConfig, DefaultGuardPolicy, GuardPolicy,
-    PackageExecutionOutcome, PackageInfo, Preset, RemovalMode, ScanOptions, UwpEngine,
+    builtin_presets, AntiResurrectionConfig, DefaultGuardPolicy, GuardPolicy, OneDrivePlan,
+    OneDriveRemovalOptions, OneDriveReport, PackageExecutionOutcome, PackageInfo, Preset,
+    RemovalMode, ScanOptions, UwpEngine,
 };
 
 use crate::cli::{OutputFormat, RemoveArgs};
 use crate::exit_codes::{exit_code_for_error, exit_code_for_report, CliExit};
 use crate::journal_store::save_journal;
-use crate::output::{print_error, print_execution_report, print_plan};
+use crate::output::{
+    print_error, print_execution_report, print_json, print_onedrive_plan, print_onedrive_report,
+    print_plan,
+};
 use crate::progress::ProgressReporter;
 
 /// Wrapper passed directly to `inquire::MultiSelect` so identical display names
@@ -125,6 +129,7 @@ pub fn run(
     };
 
     let mut target_full_names = Vec::new();
+    let mut preset_remove_onedrive = false;
 
     if let Some(preset_ref) = args.preset.as_deref() {
         let preset = match load_preset(preset_ref) {
@@ -134,6 +139,7 @@ pub fn run(
                 return CliExit::Error;
             }
         };
+        preset_remove_onedrive = preset.remove_onedrive;
         target_full_names.extend(preset.match_packages(&packages));
     }
 
@@ -189,7 +195,30 @@ pub fn run(
         }
     }
 
-    if target_full_names.is_empty() {
+    if target_full_names.is_empty() && !preset_remove_onedrive {
+        if args.preset.is_some() {
+            if format == OutputFormat::Table {
+                println!("No matching installed packages found for preset.");
+            } else {
+                let empty_plan = match engine.build_plan(
+                    &packages,
+                    &[],
+                    mode,
+                    in_use_policy,
+                    !args.no_restore_point,
+                    &policy,
+                ) {
+                    Ok(p) => p,
+                    Err(err) => {
+                        let code = exit_code_for_error(&err);
+                        print_error(&err.to_string(), code as u8, format);
+                        return code;
+                    }
+                };
+                print_plan(&empty_plan, format);
+            }
+            return CliExit::Ok;
+        }
         print_error(
             "No target packages specified or matched. Use positional targets, --preset, or --interactive.",
             CliExit::Error as u8,
@@ -214,14 +243,49 @@ pub fn run(
         }
     };
 
+    let onedrive_options = preset_remove_onedrive.then_some(OneDriveRemovalOptions {
+        // Avoid creating two restore points when UWP removal already creates one.
+        create_restore_point: plan.items.is_empty() && !args.no_restore_point,
+        disable_policy: apply_anti_resurrection,
+        clean_default_user_run: apply_default_user,
+        force_uninstall: false,
+    });
+    let onedrive_plan: Option<OneDrivePlan> = onedrive_options
+        .as_ref()
+        .map(|opts| engine.plan_onedrive_removal(opts));
+    let has_onedrive_actions = onedrive_plan
+        .as_ref()
+        .is_some_and(|od| !od.actions.is_empty());
+
     if args.dry_run {
-        print_plan(&plan, format);
-        if format == OutputFormat::Table && apply_anti_resurrection {
-            println!(
-                "Post-removal: anti-resurrection enabled (Enterprise 26H2 policy + CloudContent + 6 CDM keys; default_user={apply_default_user})"
-            );
+        if format == OutputFormat::Json {
+            if let Some(od_plan) = &onedrive_plan {
+                #[derive(serde::Serialize)]
+                struct JsonPresetPlan<'a> {
+                    #[serde(flatten)]
+                    plan: &'a lunq_debloater_core::RemovalPlan,
+                    onedrive_plan: &'a OneDrivePlan,
+                }
+                print_json(&JsonPresetPlan {
+                    plan: &plan,
+                    onedrive_plan: od_plan,
+                });
+            } else {
+                print_plan(&plan, format);
+            }
+        } else {
+            print_plan(&plan, format);
+            if let Some(od_plan) = &onedrive_plan {
+                println!();
+                print_onedrive_plan(od_plan, format);
+            }
+            if apply_anti_resurrection {
+                println!(
+                    "Post-removal: anti-resurrection enabled (Enterprise 26H2 policy + CloudContent + 6 CDM keys; default_user={apply_default_user})"
+                );
+            }
         }
-        return if plan.items.is_empty() && !plan.blocked.is_empty() {
+        return if plan.items.is_empty() && !has_onedrive_actions && !plan.blocked.is_empty() {
             CliExit::AllBlocked
         } else {
             CliExit::Ok
@@ -230,6 +294,10 @@ pub fn run(
 
     if format == OutputFormat::Table {
         print_plan(&plan, format);
+        if let Some(od_plan) = &onedrive_plan {
+            println!();
+            print_onedrive_plan(od_plan, format);
+        }
         if apply_anti_resurrection {
             println!(
                 "Post-removal: anti-resurrection enabled (Enterprise 26H2 policy + CloudContent + 6 CDM keys; default_user={apply_default_user})"
@@ -237,11 +305,17 @@ pub fn run(
         }
     }
 
-    if plan.items.is_empty() {
+    if plan.items.is_empty() && !has_onedrive_actions {
         if format == OutputFormat::Json {
             print_plan(&plan, format);
+        } else if plan.blocked.is_empty() {
+            println!("Nothing to remove — all targeted packages and OneDrive are already removed.");
         }
-        return CliExit::AllBlocked;
+        return if !plan.blocked.is_empty() {
+            CliExit::AllBlocked
+        } else {
+            CliExit::Ok
+        };
     }
 
     if !engine.preflight().is_elevated {
@@ -253,6 +327,11 @@ pub fn run(
         return CliExit::ElevationRequired;
     }
 
+    let onedrive_will_uninstall = onedrive_plan.as_ref().is_some_and(|od| {
+        (od.status.installed || !od.status.running_pids.is_empty())
+            && od.status.setup_exe_path.is_some()
+    });
+
     if !args.yes {
         if format == OutputFormat::Json {
             print_error(
@@ -263,7 +342,22 @@ pub fn run(
             return CliExit::Error;
         }
 
-        let prompt = format!("Proceed with removing {} package(s)?", plan.items.len());
+        let prompt = match (!plan.items.is_empty(), has_onedrive_actions) {
+            (true, true) if onedrive_will_uninstall => format!(
+                "Proceed with removing {} package(s) and Microsoft OneDrive?",
+                plan.items.len()
+            ),
+            (true, true) => format!(
+                "Proceed with removing {} package(s) and applying OneDrive policies?",
+                plan.items.len()
+            ),
+            (true, false) => format!("Proceed with removing {} package(s)?", plan.items.len()),
+            (false, true) if onedrive_will_uninstall => {
+                "Proceed with removing Microsoft OneDrive?".to_string()
+            }
+            (false, true) => "Proceed with applying OneDrive policy changes?".to_string(),
+            (false, false) => unreachable!(),
+        };
         match Confirm::new(&prompt).with_default(false).prompt() {
             Ok(true) => {}
             Ok(false) | Err(_) => {
@@ -273,65 +367,134 @@ pub fn run(
         }
     }
 
-    let reporter = ProgressReporter::new(format, quiet);
-    let mut report = match engine.execute(&plan, |ev| reporter.handle_event(ev), cancel.as_ref()) {
-        Ok(r) => {
-            reporter.finish();
-            r
-        }
-        Err(err) => {
-            reporter.finish();
-            let code = exit_code_for_error(&err);
-            print_error(&err.to_string(), code as u8, format);
-            return code;
-        }
-    };
+    let mut uwp_report = None;
+    let mut journal_path = None;
 
-    if apply_anti_resurrection {
-        let mut removed_pfns = Vec::<String>::new();
-        for res in &report.results {
-            if matches!(
-                res.outcome,
-                PackageExecutionOutcome::Removed | PackageExecutionOutcome::DeferredUntilReboot
-            ) && !removed_pfns
-                .iter()
-                .any(|p| p.eq_ignore_ascii_case(&res.family_name))
-            {
-                removed_pfns.push(res.family_name.clone());
+    if !plan.items.is_empty() {
+        let reporter = ProgressReporter::new(format, quiet);
+        let mut report =
+            match engine.execute(&plan, |ev| reporter.handle_event(ev), cancel.as_ref()) {
+                Ok(r) => {
+                    reporter.finish();
+                    r
+                }
+                Err(err) => {
+                    reporter.finish();
+                    let code = exit_code_for_error(&err);
+                    print_error(&err.to_string(), code as u8, format);
+                    return code;
+                }
+            };
+
+        if apply_anti_resurrection {
+            let mut removed_pfns = Vec::<String>::new();
+            for res in &report.results {
+                if matches!(
+                    res.outcome,
+                    PackageExecutionOutcome::Removed | PackageExecutionOutcome::DeferredUntilReboot
+                ) && !removed_pfns
+                    .iter()
+                    .any(|p| p.eq_ignore_ascii_case(&res.family_name))
+                {
+                    removed_pfns.push(res.family_name.clone());
+                }
+            }
+
+            let ar_config = AntiResurrectionConfig {
+                apply_enterprise_store_policy: !removed_pfns.is_empty(),
+                disable_silent_installed_apps: true,
+                disable_consumer_features: true,
+                apply_to_default_user: apply_default_user,
+            };
+
+            match engine.apply_anti_resurrection(&removed_pfns, &ar_config) {
+                Ok(ar_report) => {
+                    report.journal.anti_resurrection = Some(ar_report);
+                }
+                Err(err) => {
+                    eprintln!("Warning: failed to apply anti-resurrection policies: {err}");
+                }
             }
         }
 
-        let ar_config = AntiResurrectionConfig {
-            apply_enterprise_store_policy: !removed_pfns.is_empty(),
-            disable_silent_installed_apps: true,
-            disable_consumer_features: true,
-            apply_to_default_user: apply_default_user,
+        journal_path = if args.no_journal {
+            None
+        } else {
+            match save_journal(&report.journal, args.journal.as_deref()) {
+                Ok(path) => Some(path),
+                Err(err) => {
+                    eprintln!("Warning: failed to save journal: {err}");
+                    None
+                }
+            }
         };
 
-        match engine.apply_anti_resurrection(&removed_pfns, &ar_config) {
-            Ok(ar_report) => {
-                report.journal.anti_resurrection = Some(ar_report);
+        uwp_report = Some(report);
+    }
+
+    let mut onedrive_report: Option<OneDriveReport> = None;
+    let mut onedrive_failed = false;
+
+    if has_onedrive_actions {
+        if let Some(opts) = &onedrive_options {
+            if format == OutputFormat::Table {
+                if onedrive_will_uninstall {
+                    eprintln!("Uninstalling Microsoft OneDrive (this may take a moment)...");
+                } else {
+                    eprintln!("Applying OneDrive policy changes...");
+                }
             }
-            Err(err) => {
-                eprintln!("Warning: failed to apply anti-resurrection policies: {err}");
+            match engine.remove_onedrive(opts, cancel.as_ref()) {
+                Ok(od_rep) => onedrive_report = Some(od_rep),
+                Err(err) => {
+                    onedrive_failed = true;
+                    if uwp_report.is_none() {
+                        let code = exit_code_for_error(&err);
+                        print_error(&err.to_string(), code as u8, format);
+                        return code;
+                    }
+                    eprintln!("Error removing OneDrive: {err}");
+                }
             }
         }
     }
 
-    let journal_path = if args.no_journal {
-        None
-    } else {
-        match save_journal(&report.journal, args.journal.as_deref()) {
-            Ok(path) => Some(path),
-            Err(err) => {
-                eprintln!("Warning: failed to save journal: {err}");
-                None
+    if format == OutputFormat::Json {
+        if onedrive_report.is_some() {
+            #[derive(serde::Serialize)]
+            struct JsonCombinedExecution<'a> {
+                report: Option<&'a lunq_debloater_core::ExecutionReport>,
+                journal_path: Option<&'a Path>,
+                onedrive_report: Option<&'a OneDriveReport>,
             }
+            print_json(&JsonCombinedExecution {
+                report: uwp_report.as_ref(),
+                journal_path: journal_path.as_deref(),
+                onedrive_report: onedrive_report.as_ref(),
+            });
+        } else if let Some(rep) = &uwp_report {
+            print_execution_report(rep, journal_path.as_deref(), format);
         }
-    };
+    } else {
+        if let Some(rep) = &uwp_report {
+            print_execution_report(rep, journal_path.as_deref(), format);
+        }
+        if let Some(od_rep) = &onedrive_report {
+            if uwp_report.is_some() {
+                println!();
+            }
+            print_onedrive_report(od_rep, None, format);
+        }
+    }
 
-    print_execution_report(&report, journal_path.as_deref(), format);
-    exit_code_for_report(&report)
+    if onedrive_failed {
+        return CliExit::PartialFailure;
+    }
+
+    match uwp_report.as_ref() {
+        Some(rep) => exit_code_for_report(rep),
+        None => CliExit::Ok,
+    }
 }
 
 fn load_preset(preset_ref: &str) -> Result<Preset, String> {

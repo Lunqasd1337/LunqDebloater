@@ -1091,11 +1091,12 @@ fn anti_resurrection_respects_windows_edition_and_presets_filter_xbox() {
     );
     let scanned = engine.scan(&ScanOptions::default(), &policy).unwrap();
 
-    let gaming = builtin_presets()
+    let lunqtweaks = builtin_presets()
         .into_iter()
-        .find(|p| p.id == "gaming_clean")
+        .find(|p| p.id == "LUNQTWEAKS")
         .unwrap();
-    let matched = gaming.match_packages(&scanned);
+    assert!(lunqtweaks.remove_onedrive);
+    let matched = lunqtweaks.match_packages(&scanned);
     assert_eq!(matched, vec![bloat.full_name]);
 }
 

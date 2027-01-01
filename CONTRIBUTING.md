@@ -49,7 +49,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 
 ### `crates/lunq-debloater-core/src/presets.rs`
 - Built-in presets must stay conservative (`RemovalMode::Safe`).
-- `gaming_clean` must continue to exclude Xbox (`*Xbox*`, `Microsoft.GamingApp*`, `Microsoft.GamingServices*`), Store (`Microsoft.WindowsStore*`, `Microsoft.StorePurchaseApp*`), and video codecs (`VP9`, `HEVC`, `AV1`).
+- `LUNQTWEAKS` must continue to exclude Xbox (`*Xbox*`, `Microsoft.GamingApp*`, `Microsoft.GamingServices*`), Store (`Microsoft.WindowsStore*`, `Microsoft.StorePurchaseApp*`), and video codecs (`VP9`, `HEVC`, `AV1`).
 - Document any preset pattern change in `CHANGELOG.md`, `README.md`, and `README.ru.md`.
 
 ## Commit & Documentation Style
