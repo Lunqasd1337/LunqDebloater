@@ -34,7 +34,10 @@ pub fn run(engine: &UwpEngine, args: &ScanArgs, format: OutputFormat) -> CliExit
                 return false;
             }
             if let Some(needle) = search_lower.as_deref() {
-                let matched = pkg.best_display_name().to_ascii_lowercase().contains(needle)
+                let matched = pkg
+                    .best_display_name()
+                    .to_ascii_lowercase()
+                    .contains(needle)
                     || pkg.raw.family_name.to_ascii_lowercase().contains(needle)
                     || pkg.raw.full_name.to_ascii_lowercase().contains(needle);
                 if !matched {

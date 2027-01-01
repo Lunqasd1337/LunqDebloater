@@ -130,3 +130,116 @@ pub fn wildcard_match(pattern: &str, text: &str) -> bool {
 
     pi == p.len()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::guard::CRITICAL_PACKAGE_PREFIXES;
+    use crate::model::{RawPackageInfo, RiskLevel, SignatureKind};
+
+    fn dummy_pkg(name: &str, family: &str) -> PackageInfo {
+        PackageInfo {
+            raw: RawPackageInfo {
+                full_name: format!("{name}_1.0.0.0_x64__8wekyb3d8bbwe"),
+                family_name: family.to_string(),
+                name: name.to_string(),
+                publisher: "CN=Microsoft Corporation".to_string(),
+                display_name: name.to_string(),
+                version: "1.0.0.0".to_string(),
+                architecture: "X64".to_string(),
+                signature_kind: SignatureKind::Store,
+                is_framework: false,
+                is_bundle: false,
+                is_resource_package: false,
+                is_optional: false,
+                is_provisioned: true,
+                provisioned_package_name: None,
+                installed_path: None,
+                logo_uri: None,
+                dependencies: vec![],
+            },
+            localized_name: None,
+            icon_path: None,
+            disk_size_bytes: None,
+            risk_level: RiskLevel::Removable,
+            risk_reason: String::new(),
+            reverse_dependents: vec![],
+        }
+    }
+
+    #[test]
+    fn wildcard_match_handles_stars_questions_and_case() {
+        assert!(wildcard_match(
+            "Microsoft.Bing*",
+            "microsoft.bingnews_8wekyb3d8bbwe"
+        ));
+        assert!(wildcard_match(
+            "*Xbox*",
+            "Microsoft.XboxGamingOverlay_8wekyb3d8bbwe"
+        ));
+        assert!(wildcard_match("App.?1", "app.v1"));
+        assert!(!wildcard_match("App.?1", "app.v12"));
+        assert!(wildcard_match("**", ""));
+        assert!(!wildcard_match(
+            "Microsoft.ZuneMusic*",
+            "Microsoft.WindowsStore"
+        ));
+    }
+
+    #[test]
+    fn builtin_presets_stay_safe_and_preserve_protected_packages() {
+        let presets = builtin_presets();
+        assert_eq!(presets.len(), 2);
+
+        let protected = vec![
+            dummy_pkg(
+                "Microsoft.WindowsStore",
+                "Microsoft.WindowsStore_8wekyb3d8bbwe",
+            ),
+            dummy_pkg(
+                "Microsoft.StorePurchaseApp",
+                "Microsoft.StorePurchaseApp_8wekyb3d8bbwe",
+            ),
+            dummy_pkg("Microsoft.XboxApp", "Microsoft.XboxApp_8wekyb3d8bbwe"),
+            dummy_pkg(
+                "Microsoft.GamingServices",
+                "Microsoft.GamingServices_8wekyb3d8bbwe",
+            ),
+            dummy_pkg(
+                "Microsoft.HEVCVideoExtension",
+                "Microsoft.HEVCVideoExtension_8wekyb3d8bbwe",
+            ),
+            dummy_pkg(
+                "Microsoft.AV1VideoExtension",
+                "Microsoft.AV1VideoExtension_8wekyb3d8bbwe",
+            ),
+        ];
+
+        let critical_pkgs: Vec<PackageInfo> = CRITICAL_PACKAGE_PREFIXES
+            .iter()
+            .map(|p| dummy_pkg(p, &format!("{p}_cw5n1h2txyewy")))
+            .collect();
+
+        for preset in &presets {
+            assert_eq!(preset.mode, RemovalMode::Safe);
+            assert!(
+                preset.match_packages(&protected).is_empty(),
+                "preset '{}' unexpectedly matched protected package",
+                preset.id
+            );
+            assert!(
+                preset.match_packages(&critical_pkgs).is_empty(),
+                "preset '{}' unexpectedly matched critical OS package",
+                preset.id
+            );
+        }
+    }
+
+    #[test]
+    fn preset_json_roundtrip_preserves_fields() {
+        let original = builtin_presets().remove(0);
+        let json = original.to_json().expect("serialize preset");
+        let parsed = Preset::from_json(&json).expect("deserialize preset");
+        assert_eq!(original, parsed);
+    }
+}

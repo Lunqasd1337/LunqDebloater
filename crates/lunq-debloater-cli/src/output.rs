@@ -178,8 +178,12 @@ pub fn print_plan(plan: &RemovalPlan, format: OutputFormat) {
                     lunq_debloater_core::PlanAction::DeprovisionWinRt { .. } => "Deprovision",
                     lunq_debloater_core::PlanAction::FallbackDismDeprovision { .. } => "DISM?",
                     lunq_debloater_core::PlanAction::MarkAppxAllUserStore { .. } => "EndOfLife(TI)",
-                    lunq_debloater_core::PlanAction::TerminatePackageProcesses { .. } => "KillProcs",
-                    lunq_debloater_core::PlanAction::RemovePackageAllUsers { .. } => "RemoveAllUsers",
+                    lunq_debloater_core::PlanAction::TerminatePackageProcesses { .. } => {
+                        "KillProcs"
+                    }
+                    lunq_debloater_core::PlanAction::RemovePackageAllUsers { .. } => {
+                        "RemoveAllUsers"
+                    }
                 })
                 .collect::<Vec<_>>()
                 .join(" -> ");
@@ -440,5 +444,47 @@ pub fn format_bytes(bytes: u64) -> String {
         format!("{:.1} KiB", b / KB)
     } else {
         format!("{bytes} B")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lunq_debloater_core::builtin_presets;
+
+    #[test]
+    fn format_bytes_scales_across_units() {
+        assert_eq!(format_bytes(0), "0 B");
+        assert_eq!(format_bytes(512), "512 B");
+        assert_eq!(format_bytes(1024), "1.0 KiB");
+        assert_eq!(format_bytes(1024 * 1024), "1.0 MiB");
+        assert_eq!(format_bytes(2 * 1024 * 1024 * 1024), "2.00 GiB");
+    }
+
+    #[test]
+    fn presets_and_preflight_serialize_to_valid_json() {
+        let presets = builtin_presets();
+        let presets_json = serde_json::to_string_pretty(&presets).expect("serialize presets");
+        let parsed: serde_json::Value =
+            serde_json::from_str(&presets_json).expect("valid preset JSON");
+        assert!(parsed.is_array());
+        assert_eq!(parsed.as_array().unwrap().len(), 2);
+
+        let env = EnvironmentCheck {
+            is_elevated: false,
+            windows_build: 26300,
+            windows_edition: "Enterprise".to_string(),
+            appxsvc_running: true,
+            state_repository_running: true,
+            trusted_installer_available: true,
+            can_impersonate_trusted_installer: false,
+            supports_store_removal_policy: true,
+        };
+        let env_json = serde_json::to_string(&env).expect("serialize preflight");
+        let env_val: serde_json::Value =
+            serde_json::from_str(&env_json).expect("valid preflight JSON");
+        assert_eq!(env_val["windows_build"], 26300);
+        assert_eq!(env_val["windows_edition"], "Enterprise");
+        assert_eq!(env_val["supports_store_removal_policy"], true);
     }
 }

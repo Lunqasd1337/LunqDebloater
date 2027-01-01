@@ -24,7 +24,5 @@ pub const CRITICAL_PACKAGE_PREFIXES: &[&str] = &[
 ];
 
 /// Package name prefixes protected in Safe mode unless explicitly opted into removal.
-pub const STORE_PACKAGE_PREFIXES: &[&str] = &[
-    "Microsoft.WindowsStore",
-    "Microsoft.StorePurchaseApp",
-];
+pub const STORE_PACKAGE_PREFIXES: &[&str] =
+    &["Microsoft.WindowsStore", "Microsoft.StorePurchaseApp"];

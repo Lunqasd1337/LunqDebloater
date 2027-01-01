@@ -26,8 +26,11 @@ struct DismAppxPackage {
     regions: *const u16,
 }
 
-type DismInitializeFn =
-    unsafe extern "system" fn(log_level: i32, log_file_path: *const u16, scratch_dir: *const u16) -> i32;
+type DismInitializeFn = unsafe extern "system" fn(
+    log_level: i32,
+    log_file_path: *const u16,
+    scratch_dir: *const u16,
+) -> i32;
 type DismShutdownFn = unsafe extern "system" fn() -> i32;
 type DismOpenSessionFn = unsafe extern "system" fn(
     image_path: *const u16,
@@ -36,8 +39,11 @@ type DismOpenSessionFn = unsafe extern "system" fn(
     session: *mut u32,
 ) -> i32;
 type DismCloseSessionFn = unsafe extern "system" fn(session: u32) -> i32;
-type DismGetProvisionedAppxPackagesFn =
-    unsafe extern "system" fn(session: u32, packages: *mut *mut DismAppxPackage, count: *mut u32) -> i32;
+type DismGetProvisionedAppxPackagesFn = unsafe extern "system" fn(
+    session: u32,
+    packages: *mut *mut DismAppxPackage,
+    count: *mut u32,
+) -> i32;
 type DismRemoveProvisionedAppxPackageFn =
     unsafe extern "system" fn(session: u32, package_name: *const u16) -> i32;
 type DismDeleteFn = unsafe extern "system" fn(dism_structure: *mut c_void) -> i32;
@@ -56,22 +62,24 @@ struct DismApi {
 impl DismApi {
     fn load() -> Result<Self, CoreError> {
         let dll = to_wide_null("dismapi.dll");
-        let module = unsafe { LoadLibraryW(PCWSTR(dll.as_ptr())) }.map_err(|e| {
-            CoreError::DismError {
+        let module =
+            unsafe { LoadLibraryW(PCWSTR(dll.as_ptr())) }.map_err(|e| CoreError::DismError {
                 hresult: e.code().0 as u32,
                 message: format!("Failed to load dismapi.dll: {e}"),
-            }
-        })?;
+            })?;
 
         unsafe fn load_sym<T: Copy>(h: HMODULE, name: &[u8]) -> Result<T, CoreError> {
-            let proc = GetProcAddress(h, PCSTR(name.as_ptr())).ok_or_else(|| CoreError::DismError {
-                hresult: 0x8007007F,
-                message: format!(
-                    "Missing dismapi.dll export: {}",
-                    String::from_utf8_lossy(&name[..name.len().saturating_sub(1)])
-                ),
-            })?;
-            Ok(std::mem::transmute_copy::<*const c_void, T>(&(proc as *const c_void)))
+            let proc =
+                GetProcAddress(h, PCSTR(name.as_ptr())).ok_or_else(|| CoreError::DismError {
+                    hresult: 0x8007007F,
+                    message: format!(
+                        "Missing dismapi.dll export: {}",
+                        String::from_utf8_lossy(&name[..name.len().saturating_sub(1)])
+                    ),
+                })?;
+            Ok(std::mem::transmute_copy::<*const c_void, T>(
+                &(proc as *const c_void),
+            ))
         }
 
         unsafe {
@@ -191,7 +199,10 @@ impl DismBackend for NativeDismBackend {
             .next()
             .unwrap_or(family_name)
             .to_ascii_lowercase();
-        let target_pub = family_name.split('_').nth(1).map(|s| s.to_ascii_lowercase());
+        let target_pub = family_name
+            .split('_')
+            .nth(1)
+            .map(|s| s.to_ascii_lowercase());
 
         let mut found = None;
         if !pkg_ptr.is_null() && count > 0 {

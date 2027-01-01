@@ -45,7 +45,10 @@ pub fn run(engine: &UwpEngine, action: &AntiResurrectionAction, format: OutputFo
             if let Some(path) = report {
                 if let Ok(json) = serde_json::to_string_pretty(&result) {
                     if let Err(err) = fs::write(path, json) {
-                        eprintln!("Warning: failed to write report '{}': {err}", path.display());
+                        eprintln!(
+                            "Warning: failed to write report '{}': {err}",
+                            path.display()
+                        );
                     }
                 }
             }
@@ -88,7 +91,10 @@ pub fn run(engine: &UwpEngine, action: &AntiResurrectionAction, format: OutputFo
             }
 
             if format == OutputFormat::Table {
-                println!("Reverted anti-resurrection tweaks from {}", report.display());
+                println!(
+                    "Reverted anti-resurrection tweaks from {}",
+                    report.display()
+                );
             } else {
                 crate::output::print_json(&parsed);
             }

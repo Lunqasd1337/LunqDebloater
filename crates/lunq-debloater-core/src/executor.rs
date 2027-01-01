@@ -96,9 +96,8 @@ pub fn execute_plan(
             let dep_res = backends.packages.deprovision_for_all_users(
                 &item.family_name,
                 &|pct| {
-                    let scaled = base_percent.saturating_add(
-                        ((u16::from(pct) * u16::from(span_percent)) / 300) as u8,
-                    );
+                    let scaled = base_percent
+                        .saturating_add(((u16::from(pct) * u16::from(span_percent)) / 300) as u8);
                     on_progress(ProgressEvent {
                         package_full_name: Some(item.full_name.clone()),
                         stage: ProgressStage::Deprovisioning,
@@ -210,9 +209,8 @@ pub fn execute_plan(
             &item.full_name,
             defer_default,
             &|pct| {
-                let scaled = base_percent.saturating_add(
-                    ((u16::from(pct) * u16::from(span_percent)) / 100) as u8,
-                );
+                let scaled = base_percent
+                    .saturating_add(((u16::from(pct) * u16::from(span_percent)) / 100) as u8);
                 on_progress(ProgressEvent {
                     package_full_name: Some(item.full_name.clone()),
                     stage: ProgressStage::RemovingPackage,
@@ -229,9 +227,10 @@ pub fn execute_plan(
         if plan.mode == RemovalMode::Expert && !end_of_life_applied {
             if let Ok(out) = &remove_res {
                 if !out.success && out.effective_hresult() == HRESULT_REMOVAL_FAILED {
-                    let sids = backends.registry.list_user_sids().unwrap_or_else(|_| {
-                        vec!["S-1-5-18".to_string()]
-                    });
+                    let sids = backends
+                        .registry
+                        .list_user_sids()
+                        .unwrap_or_else(|_| vec!["S-1-5-18".to_string()]);
                     on_progress(ProgressEvent {
                         package_full_name: Some(item.full_name.clone()),
                         stage: ProgressStage::ApplyingEndOfLife,

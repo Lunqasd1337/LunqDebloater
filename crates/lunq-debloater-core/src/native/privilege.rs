@@ -32,7 +32,7 @@ struct HandleGuard(HANDLE);
 
 impl Drop for HandleGuard {
     fn drop(&mut self) {
-        if !self.0.is_invalid() && !self.0.0.is_null() {
+        if !self.0.is_invalid() && !self.0 .0.is_null() {
             let _ = unsafe { CloseHandle(self.0) };
         }
     }
@@ -206,9 +206,10 @@ fn ensure_trusted_installer_running() -> Result<u32, CoreError> {
 
 fn impersonate_process_token(pid: u32) -> Result<ImpersonationGuard, CoreError> {
     unsafe {
-        let proc_handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).map_err(|e| {
-            CoreError::TrustedInstallerUnavailable(format!("OpenProcess({pid}) failed: {e}"))
-        })?;
+        let proc_handle =
+            OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).map_err(|e| {
+                CoreError::TrustedInstallerUnavailable(format!("OpenProcess({pid}) failed: {e}"))
+            })?;
         let proc_guard = HandleGuard(proc_handle);
 
         let mut token = HANDLE::default();

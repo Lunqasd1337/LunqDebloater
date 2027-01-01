@@ -89,7 +89,10 @@ impl GuardPolicy for DefaultGuardPolicy {
             if !dependents.is_empty() {
                 return (
                     RiskLevel::FrameworkInUse,
-                    format!("Framework still referenced by {} package(s)", dependents.len()),
+                    format!(
+                        "Framework still referenced by {} package(s)",
+                        dependents.len()
+                    ),
                 );
             }
         }
@@ -97,7 +100,10 @@ impl GuardPolicy for DefaultGuardPolicy {
         let in_system_apps = pkg
             .installed_path
             .as_deref()
-            .map(|path| path.to_ascii_lowercase().contains("\\windows\\systemapps\\"))
+            .map(|path| {
+                path.to_ascii_lowercase()
+                    .contains("\\windows\\systemapps\\")
+            })
             .unwrap_or(false);
 
         if pkg.signature_kind == SignatureKind::System || in_system_apps {
@@ -120,12 +126,96 @@ impl GuardPolicy for DefaultGuardPolicy {
             (RiskLevel::Critical, _) => {
                 Err("Blocked by GuardPolicy: critical OS component".to_string())
             }
-            (RiskLevel::SystemNonRemovable, RemovalMode::Safe) => Err(
-                "System/NonRemovable package requires RemovalMode::Expert".to_string(),
-            ),
+            (RiskLevel::SystemNonRemovable, RemovalMode::Safe) => {
+                Err("System/NonRemovable package requires RemovalMode::Expert".to_string())
+            }
             (RiskLevel::SystemNonRemovable, RemovalMode::Expert) => Ok(()),
             (RiskLevel::FrameworkInUse, _) => Ok(()), // Checked precisely against remaining dependents in Planner.
             (RiskLevel::Removable, _) => Ok(()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn raw_pkg(name: &str, sig: SignatureKind, path: Option<&str>) -> RawPackageInfo {
+        RawPackageInfo {
+            full_name: format!("{name}_1.0.0.0_x64__8wekyb3d8bbwe"),
+            family_name: format!("{name}_8wekyb3d8bbwe"),
+            name: name.to_string(),
+            publisher: "CN=Microsoft Corporation".to_string(),
+            display_name: name.to_string(),
+            version: "1.0.0.0".to_string(),
+            architecture: "X64".to_string(),
+            signature_kind: sig,
+            is_framework: false,
+            is_bundle: false,
+            is_resource_package: false,
+            is_optional: false,
+            is_provisioned: true,
+            provisioned_package_name: None,
+            installed_path: path.map(String::from),
+            logo_uri: None,
+            dependencies: vec![],
+        }
+    }
+
+    #[test]
+    fn critical_prefixes_blocked_in_safe_and_expert_modes() {
+        let policy = DefaultGuardPolicy::default();
+        let graph = DependencyGraph::from_packages(&[]);
+
+        for prefix in CRITICAL_PACKAGE_PREFIXES {
+            let pkg = raw_pkg(prefix, SignatureKind::System, None);
+            let (risk, _) = policy.classify(&pkg, &graph);
+            assert_eq!(
+                risk,
+                RiskLevel::Critical,
+                "expected {prefix} to be Critical"
+            );
+            assert!(policy.allow_in_mode(risk, RemovalMode::Safe).is_err());
+            assert!(policy.allow_in_mode(risk, RemovalMode::Expert).is_err());
+        }
+    }
+
+    #[test]
+    fn store_protection_toggles_with_allow_store_removal() {
+        let graph = DependencyGraph::from_packages(&[]);
+        let store = raw_pkg("Microsoft.WindowsStore", SignatureKind::Store, None);
+
+        let default_policy = DefaultGuardPolicy::default();
+        let (risk, _) = default_policy.classify(&store, &graph);
+        assert_eq!(risk, RiskLevel::Critical);
+        assert!(default_policy
+            .allow_in_mode(risk, RemovalMode::Expert)
+            .is_err());
+
+        let allow_policy = DefaultGuardPolicy::default().allow_store_removal(true);
+        let (risk_allowed, _) = allow_policy.classify(&store, &graph);
+        assert_eq!(risk_allowed, RiskLevel::Removable);
+        assert!(allow_policy
+            .allow_in_mode(risk_allowed, RemovalMode::Safe)
+            .is_ok());
+    }
+
+    #[test]
+    fn extra_critical_and_system_apps_path_classified_accurately() {
+        let graph = DependencyGraph::from_packages(&[]);
+        let policy = DefaultGuardPolicy::default().with_extra_critical(["Contoso.Protected"]);
+
+        let custom = raw_pkg("Contoso.ProtectedApp", SignatureKind::Store, None);
+        assert_eq!(policy.classify(&custom, &graph).0, RiskLevel::Critical);
+
+        let sys_app = raw_pkg(
+            "Microsoft.InboxTool",
+            SignatureKind::Store,
+            Some(r"C:\Windows\SystemApps\Microsoft.InboxTool_cw5n1h2txyewy"),
+        );
+        let (risk, _) = policy.classify(&sys_app, &graph);
+        assert_eq!(risk, RiskLevel::SystemNonRemovable);
+        assert!(policy.allow_in_mode(risk, RemovalMode::Safe).is_err());
+        assert!(policy.allow_in_mode(risk, RemovalMode::Expert).is_ok());
     }
 }

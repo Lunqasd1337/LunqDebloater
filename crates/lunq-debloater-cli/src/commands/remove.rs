@@ -7,8 +7,8 @@ use std::sync::Arc;
 use inquire::{Confirm, MultiSelect};
 use lunq_debloater_core::presets::wildcard_match;
 use lunq_debloater_core::{
-    builtin_presets, AntiResurrectionConfig, DefaultGuardPolicy, GuardPolicy, PackageExecutionOutcome,
-    PackageInfo, Preset, RemovalMode, ScanOptions, UwpEngine,
+    builtin_presets, AntiResurrectionConfig, DefaultGuardPolicy, GuardPolicy,
+    PackageExecutionOutcome, PackageInfo, Preset, RemovalMode, ScanOptions, UwpEngine,
 };
 
 use crate::cli::{OutputFormat, RemoveArgs};
@@ -468,7 +468,8 @@ mod tests {
 
         let app = sample_info("Clipchamp.Clipchamp", "yxz26nhyzhsrt");
 
-        let mut critical = sample_info("Microsoft.Windows.StartMenuExperienceHost", "cw5n1h2txyewy");
+        let mut critical =
+            sample_info("Microsoft.Windows.StartMenuExperienceHost", "cw5n1h2txyewy");
         critical.risk_level = RiskLevel::Critical;
 
         let mut sys = sample_info("Microsoft.SomeInbox", "cw5n1h2txyewy");

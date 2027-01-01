@@ -73,7 +73,10 @@ struct MockPackages {
 }
 
 impl PackageBackend for MockPackages {
-    fn enumerate_packages(&self, _include_all_users: bool) -> Result<Vec<RawPackageInfo>, CoreError> {
+    fn enumerate_packages(
+        &self,
+        _include_all_users: bool,
+    ) -> Result<Vec<RawPackageInfo>, CoreError> {
         Ok(self.pkgs.clone())
     }
 
@@ -422,7 +425,8 @@ fn guard_classifies_critical_system_and_store_packages() {
         Some(r"C:\Program Files\WindowsApps\Clipchamp"),
         vec![],
     );
-    let graph = DependencyGraph::from_packages(&[start.clone(), sys_app.clone(), store_app.clone()]);
+    let graph =
+        DependencyGraph::from_packages(&[start.clone(), sys_app.clone(), store_app.clone()]);
 
     let (r_start, _) = policy.classify(&start, &graph);
     assert_eq!(r_start, RiskLevel::Critical);
@@ -461,7 +465,11 @@ fn dependency_graph_blocks_framework_in_use_and_orders_when_both_selected() {
     );
 
     let state = Arc::new(Mutex::new(MockState::default()));
-    let engine = build_engine(vec![fw.clone(), app.clone()], default_env(true, false), state);
+    let engine = build_engine(
+        vec![fw.clone(), app.clone()],
+        default_env(true, false),
+        state,
+    );
     let policy = DefaultGuardPolicy::default();
     let scanned = engine.scan(&ScanOptions::default(), &policy).unwrap();
 
@@ -478,7 +486,9 @@ fn dependency_graph_blocks_framework_in_use_and_orders_when_both_selected() {
         .unwrap();
     assert!(plan_fw_only.items.is_empty());
     assert_eq!(plan_fw_only.blocked.len(), 1);
-    assert!(plan_fw_only.blocked[0].reason.contains("Dependency conflict"));
+    assert!(plan_fw_only.blocked[0]
+        .reason
+        .contains("Dependency conflict"));
 
     // Selecting both must succeed and remove app BEFORE framework.
     let plan_both = engine
@@ -529,7 +539,11 @@ fn safe_executor_deprovisions_first_uses_dism_fallback_and_retries_in_use() {
         );
     }
 
-    let engine = build_engine(vec![app.clone()], default_env(true, false), Arc::clone(&state));
+    let engine = build_engine(
+        vec![app.clone()],
+        default_env(true, false),
+        Arc::clone(&state),
+    );
     let policy = DefaultGuardPolicy::default();
     let scanned = engine.scan(&ScanOptions::default(), &policy).unwrap();
     let plan = engine
@@ -588,7 +602,11 @@ fn expert_mode_reverts_trusted_installer_before_calling_winrt() {
     );
 
     let state = Arc::new(Mutex::new(MockState::default()));
-    let engine = build_engine(vec![sys_app.clone()], default_env(true, false), Arc::clone(&state));
+    let engine = build_engine(
+        vec![sys_app.clone()],
+        default_env(true, false),
+        Arc::clone(&state),
+    );
     let policy = DefaultGuardPolicy::default();
     let scanned = engine.scan(&ScanOptions::default(), &policy).unwrap();
     let plan = engine
@@ -635,13 +653,21 @@ fn expert_mode_retries_with_end_of_life_on_0x80073cfa_and_logs_activity_id() {
     state.lock().unwrap().remove_queues.insert(
         app.full_name.clone(),
         vec![
-            DeploymentOutcome::failed(HRESULT_REMOVAL_FAILED, Some(HRESULT_REMOVAL_FAILED), "blocked"),
+            DeploymentOutcome::failed(
+                HRESULT_REMOVAL_FAILED,
+                Some(HRESULT_REMOVAL_FAILED),
+                "blocked",
+            ),
             DeploymentOutcome::failed(0x80004005, Some(0x80004005), "still failing")
                 .with_activity_id(Some("{11111111-2222-3333-4444-555555555555}".to_string())),
         ],
     );
 
-    let engine = build_engine(vec![app.clone()], default_env(true, false), Arc::clone(&state));
+    let engine = build_engine(
+        vec![app.clone()],
+        default_env(true, false),
+        Arc::clone(&state),
+    );
     let policy = DefaultGuardPolicy::default();
     let scanned = engine.scan(&ScanOptions::default(), &policy).unwrap();
     let plan = engine
@@ -969,11 +995,39 @@ fn anti_resurrection_respects_windows_edition_and_presets_filter_xbox() {
     }
 
     // Gaming preset matches bloat while excluding Xbox/Store.
-    let bloat = make_pkg("Microsoft.BingNews", "8wekyb3d8bbwe", SignatureKind::Store, false, true, None, vec![]);
-    let xbox = make_pkg("Microsoft.XboxApp", "8wekyb3d8bbwe", SignatureKind::Store, false, true, None, vec![]);
-    let store = make_pkg("Microsoft.WindowsStore", "8wekyb3d8bbwe", SignatureKind::Store, false, true, None, vec![]);
+    let bloat = make_pkg(
+        "Microsoft.BingNews",
+        "8wekyb3d8bbwe",
+        SignatureKind::Store,
+        false,
+        true,
+        None,
+        vec![],
+    );
+    let xbox = make_pkg(
+        "Microsoft.XboxApp",
+        "8wekyb3d8bbwe",
+        SignatureKind::Store,
+        false,
+        true,
+        None,
+        vec![],
+    );
+    let store = make_pkg(
+        "Microsoft.WindowsStore",
+        "8wekyb3d8bbwe",
+        SignatureKind::Store,
+        false,
+        true,
+        None,
+        vec![],
+    );
     let policy = DefaultGuardPolicy::default();
-    let engine = build_engine(vec![bloat.clone(), xbox, store], default_env(true, false), ent_state);
+    let engine = build_engine(
+        vec![bloat.clone(), xbox, store],
+        default_env(true, false),
+        ent_state,
+    );
     let scanned = engine.scan(&ScanOptions::default(), &policy).unwrap();
 
     let gaming = builtin_presets()
@@ -1031,7 +1085,10 @@ fn restore_journal_reverts_embedded_anti_resurrection_before_entries() {
 
     let outcomes = engine.restore_journal(&loaded);
     assert_eq!(outcomes.len(), 1);
-    assert!(matches!(outcomes[0].1, RestoreOutcome::NeedsRedownload { .. }));
+    assert!(matches!(
+        outcomes[0].1,
+        RestoreOutcome::NeedsRedownload { .. }
+    ));
 
     let st = state.lock().unwrap();
     assert!(st
@@ -1065,4 +1122,55 @@ fn restore_journal_reverts_embedded_anti_resurrection_before_entries() {
         .position(|k| k.ends_with(r"\Deprovisioned\Clipchamp.Clipchamp_yxz26nhyzhsrt"))
         .unwrap();
     assert!(policy_del_idx < entry_deprov_idx);
+}
+
+#[test]
+fn journal_from_json_rejects_invalid_payload() {
+    let err = RemovalJournal::from_json("{ not valid json").unwrap_err();
+    assert!(matches!(err, CoreError::Serialization(_)));
+}
+
+#[test]
+fn anti_resurrection_deduplicates_pfns_and_ignores_blank_entries() {
+    let cfg = AntiResurrectionConfig {
+        apply_enterprise_store_policy: true,
+        disable_silent_installed_apps: false,
+        disable_consumer_features: false,
+        apply_to_default_user: false,
+    };
+
+    let state = Arc::new(Mutex::new(MockState::default()));
+    let engine = build_engine(vec![], default_env(true, true), state);
+    let report = engine
+        .apply_anti_resurrection(
+            &[
+                "  ".to_string(),
+                "clipchamp.clipchamp_yxz26nhyzhsrt".to_string(),
+                "Clipchamp.Clipchamp_yxz26nhyzhsrt".to_string(),
+                "Custom.App_12345".to_string(),
+                "custom.app_12345".to_string(),
+            ],
+            &cfg,
+        )
+        .unwrap();
+
+    assert!(report.enterprise_policy_applied);
+    assert_eq!(
+        report.enterprise_policy_static_pfns,
+        vec!["Clipchamp.Clipchamp_yxz26nhyzhsrt".to_string()]
+    );
+    assert_eq!(
+        report.enterprise_policy_dynamic_pfns,
+        vec!["Custom.App_12345".to_string()]
+    );
+}
+
+#[cfg(not(windows))]
+#[test]
+fn native_engine_new_returns_platform_error_on_non_windows() {
+    let err = match UwpEngine::new() {
+        Ok(_) => panic!("expected Platform error on non-Windows"),
+        Err(err) => err,
+    };
+    assert!(matches!(err, CoreError::Platform(_)));
 }

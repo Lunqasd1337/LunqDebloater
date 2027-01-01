@@ -161,7 +161,8 @@ pub fn apply_anti_resurrection(
 
     if config.disable_consumer_features {
         for &value in CLOUD_CONTENT_VALUES {
-            let previous = registry.read_dword(RegistryRoot::Hklm, CLOUD_CONTENT_POLICY_KEY, value)?;
+            let previous =
+                registry.read_dword(RegistryRoot::Hklm, CLOUD_CONTENT_POLICY_KEY, value)?;
             registry.write_dword(RegistryRoot::Hklm, CLOUD_CONTENT_POLICY_KEY, value, 1)?;
             report.dword_backups.push(RegistryDwordBackup {
                 root: RegistryRoot::Hklm,
@@ -232,15 +233,10 @@ pub fn revert_anti_resurrection(
                 continue;
             }
             match backup.previous {
-                Some(prev) => registry.write_dword(
-                    backup.root,
-                    &backup.subkey,
-                    &backup.value_name,
-                    prev,
-                )?,
-                None => {
-                    registry.delete_value(backup.root, &backup.subkey, &backup.value_name)?
+                Some(prev) => {
+                    registry.write_dword(backup.root, &backup.subkey, &backup.value_name, prev)?
                 }
+                None => registry.delete_value(backup.root, &backup.subkey, &backup.value_name)?,
             }
         }
 

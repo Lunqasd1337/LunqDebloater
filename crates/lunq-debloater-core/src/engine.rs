@@ -30,6 +30,14 @@ impl UwpEngine {
         Ok(Self { backends })
     }
 
+    /// Returns [`CoreError::Platform`] on non-Windows hosts where native WinRT/Win32 APIs are unavailable.
+    #[cfg(not(windows))]
+    pub fn new() -> Result<Self, CoreError> {
+        Err(CoreError::Platform(
+            "LunqDebloater native engine requires Windows 11 (24H2-26H2)".to_string(),
+        ))
+    }
+
     /// Creates an engine with custom or mock backends (used for unit testing).
     pub fn with_backends(backends: BackendSet) -> Self {
         Self { backends }

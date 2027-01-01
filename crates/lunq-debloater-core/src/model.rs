@@ -96,8 +96,7 @@ impl PackageInfo {
                 return loc;
             }
         }
-        if !self.raw.display_name.is_empty() && !self.raw.display_name.starts_with("ms-resource:")
-        {
+        if !self.raw.display_name.is_empty() && !self.raw.display_name.starts_with("ms-resource:") {
             return &self.raw.display_name;
         }
         &self.raw.name

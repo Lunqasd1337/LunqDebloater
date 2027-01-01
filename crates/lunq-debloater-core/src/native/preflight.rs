@@ -40,11 +40,9 @@ impl PreflightBackend for NativePreflightBackend {
         .and_then(|s| s.trim().parse::<u32>().ok())
         .unwrap_or(0);
 
-        let windows_edition = read_hklm_string(
-            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
-            "EditionID",
-        )
-        .unwrap_or_else(|| "Unknown".to_string());
+        let windows_edition =
+            read_hklm_string(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "EditionID")
+                .unwrap_or_else(|| "Unknown".to_string());
 
         let edition_lower = windows_edition.to_ascii_lowercase();
         let is_enterprise_or_edu = edition_lower.contains("enterprise")

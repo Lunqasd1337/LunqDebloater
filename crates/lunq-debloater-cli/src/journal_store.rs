@@ -70,10 +70,8 @@ mod tests {
 
     #[test]
     fn saves_lists_and_finds_latest_journal() {
-        let temp_dir = std::env::temp_dir().join(format!(
-            "lunq_cli_journal_test_{}",
-            std::process::id()
-        ));
+        let temp_dir =
+            std::env::temp_dir().join(format!("lunq_cli_journal_test_{}", std::process::id()));
         let _ = fs::remove_dir_all(&temp_dir);
 
         let mut j1 = RemovalJournal::new(26300);

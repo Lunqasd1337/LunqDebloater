@@ -36,11 +36,13 @@ impl NativePackageBackend {
 }
 
 impl PackageBackend for NativePackageBackend {
-    fn enumerate_packages(&self, include_all_users: bool) -> Result<Vec<RawPackageInfo>, CoreError> {
+    fn enumerate_packages(
+        &self,
+        include_all_users: bool,
+    ) -> Result<Vec<RawPackageInfo>, CoreError> {
         self.worker.exec(move || {
-            let pm = PackageManager::new().map_err(|e| {
-                CoreError::Platform(format!("PackageManager::new() failed: {e}"))
-            })?;
+            let pm = PackageManager::new()
+                .map_err(|e| CoreError::Platform(format!("PackageManager::new() failed: {e}")))?;
 
             // Map provisioned packages first (may fail with E_ACCESSDENIED when non-elevated).
             let mut provisioned_map: HashMap<String, String> = HashMap::new();
@@ -85,9 +87,8 @@ impl PackageBackend for NativePackageBackend {
         let cb_ref = SyncProgressCb(on_progress);
         self.worker.exec(move || {
             let cb = cb_ref;
-            let pm = PackageManager::new().map_err(|e| {
-                CoreError::Platform(format!("PackageManager::new() failed: {e}"))
-            })?;
+            let pm = PackageManager::new()
+                .map_err(|e| CoreError::Platform(format!("PackageManager::new() failed: {e}")))?;
             let op = pm
                 .DeprovisionPackageForAllUsersAsync(&HSTRING::from(fam.as_str()))
                 .map_err(|e| {
@@ -108,9 +109,8 @@ impl PackageBackend for NativePackageBackend {
         let cb_ref = SyncProgressCb(on_progress);
         self.worker.exec(move || {
             let cb = cb_ref;
-            let pm = PackageManager::new().map_err(|e| {
-                CoreError::Platform(format!("PackageManager::new() failed: {e}"))
-            })?;
+            let pm = PackageManager::new()
+                .map_err(|e| CoreError::Platform(format!("PackageManager::new() failed: {e}")))?;
             let mut opts = RemovalOptions::RemoveForAllUsers;
             if defer_if_in_use {
                 opts |= DEFER_REMOVAL_WHEN_PACKAGES_ARE_IN_USE;
@@ -137,20 +137,17 @@ impl PackageBackend for NativePackageBackend {
         let cancel = AtomicBool::new(false);
 
         self.worker.exec(move || {
-            let pm = PackageManager::new().map_err(|e| {
-                CoreError::Platform(format!("PackageManager::new() failed: {e}"))
-            })?;
+            let pm = PackageManager::new()
+                .map_err(|e| CoreError::Platform(format!("PackageManager::new() failed: {e}")))?;
             let uri = Uri::CreateUri(&HSTRING::from(uri_str.as_str()))
                 .map_err(|e| CoreError::RestoreError(format!("Invalid manifest URI: {e}")))?;
             let options = RegisterPackageOptions::new().map_err(|e| {
                 CoreError::RestoreError(format!("RegisterPackageOptions::new() failed: {e}"))
             })?;
             let _ = options.SetDeveloperMode(true);
-            let op = pm
-                .RegisterPackageByUriAsync(&uri, &options)
-                .map_err(|e| {
-                    CoreError::RestoreError(format!("RegisterPackageByUriAsync failed: {e}"))
-                })?;
+            let op = pm.RegisterPackageByUriAsync(&uri, &options).map_err(|e| {
+                CoreError::RestoreError(format!("RegisterPackageByUriAsync failed: {e}"))
+            })?;
             await_deployment_op(&op, &|_| {}, &cancel)
         })?
     }
@@ -354,16 +351,13 @@ fn await_deployment_op(
                 .map(|s| s.to_string())
                 .unwrap_or_default();
             let activity_id = res.ActivityId().ok().map(format_guid);
-            let failed = status == AsyncStatus::Error
-                || ext_hr.map(|h| h != 0).unwrap_or(false);
+            let failed = status == AsyncStatus::Error || ext_hr.map(|h| h != 0).unwrap_or(false);
 
             if failed {
-                Ok(DeploymentOutcome::failed(
-                    ext_hr.unwrap_or(0x80004005),
-                    ext_hr,
-                    error_text,
+                Ok(
+                    DeploymentOutcome::failed(ext_hr.unwrap_or(0x80004005), ext_hr, error_text)
+                        .with_activity_id(activity_id),
                 )
-                .with_activity_id(activity_id))
             } else {
                 Ok(DeploymentOutcome::ok().with_activity_id(activity_id))
             }

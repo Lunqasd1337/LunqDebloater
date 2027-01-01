@@ -27,8 +27,10 @@ struct StateMgrStatus {
     ll_sequence_number: i64,
 }
 
-type SrSetRestorePointWFn =
-    unsafe extern "system" fn(p_restore_pt_spec: *const RestorePointInfoW, p_smgr_status: *mut StateMgrStatus) -> i32;
+type SrSetRestorePointWFn = unsafe extern "system" fn(
+    p_restore_pt_spec: *const RestorePointInfoW,
+    p_smgr_status: *mut StateMgrStatus,
+) -> i32;
 
 struct ModuleGuard(HMODULE);
 
@@ -74,8 +76,9 @@ impl RestorePointBackend for NativeRestorePointBackend {
             );
         };
 
-        let sr_set: SrSetRestorePointWFn =
-            unsafe { std::mem::transmute::<*const c_void, SrSetRestorePointWFn>(func_ptr as *const c_void) };
+        let sr_set: SrSetRestorePointWFn = unsafe {
+            std::mem::transmute::<*const c_void, SrSetRestorePointWFn>(func_ptr as *const c_void)
+        };
 
         let mut desc_buf = [0u16; MAX_DESC_W];
         let desc_w = to_wide_null(description);

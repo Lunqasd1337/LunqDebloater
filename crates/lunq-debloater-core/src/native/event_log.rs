@@ -125,7 +125,10 @@ fn summarize_event_xml(xml: &str) -> String {
         if event_id.is_empty() {
             xml.chars().take(240).collect()
         } else {
-            format!("EventID {event_id}: {}", xml.chars().take(200).collect::<String>())
+            format!(
+                "EventID {event_id}: {}",
+                xml.chars().take(200).collect::<String>()
+            )
         }
     } else if event_id.is_empty() {
         details.join(" | ")

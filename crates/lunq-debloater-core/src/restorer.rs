@@ -57,7 +57,10 @@ pub fn restore_entry(entry: &JournalEntry, backends: &BackendSet) -> RestoreOutc
 
     if let Some(manifest_path) = entry.manifest_path.as_deref() {
         if Path::new(manifest_path).exists() {
-            match backends.packages.register_package_by_manifest(manifest_path) {
+            match backends
+                .packages
+                .register_package_by_manifest(manifest_path)
+            {
                 Ok(out) if out.success => {
                     return RestoreOutcome::Reregistered {
                         full_name: entry.full_name.clone(),
@@ -97,9 +100,10 @@ pub fn restore_journal(
     backends: &BackendSet,
 ) -> Vec<(String, RestoreOutcome)> {
     if let Some(ar_report) = &journal.anti_resurrection {
-        if let Err(err) =
-            crate::anti_resurrection::revert_anti_resurrection(ar_report, backends.registry.as_ref())
-        {
+        if let Err(err) = crate::anti_resurrection::revert_anti_resurrection(
+            ar_report,
+            backends.registry.as_ref(),
+        ) {
             warn!(
                 error = %err,
                 "Failed to revert embedded anti-resurrection policies during restore"

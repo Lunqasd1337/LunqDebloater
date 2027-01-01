@@ -16,7 +16,11 @@ pub fn run(action: &PresetAction, format: OutputFormat) -> CliExit {
         }
         PresetAction::Show { id } => {
             let Some(preset) = presets.iter().find(|p| p.id.eq_ignore_ascii_case(id)) else {
-                print_error(&format!("Preset '{id}' not found"), CliExit::Error as u8, format);
+                print_error(
+                    &format!("Preset '{id}' not found"),
+                    CliExit::Error as u8,
+                    format,
+                );
                 return CliExit::Error;
             };
             print_preset_detail(preset, format);
@@ -24,7 +28,11 @@ pub fn run(action: &PresetAction, format: OutputFormat) -> CliExit {
         }
         PresetAction::Export { id, output } => {
             let Some(preset) = presets.iter().find(|p| p.id.eq_ignore_ascii_case(id)) else {
-                print_error(&format!("Preset '{id}' not found"), CliExit::Error as u8, format);
+                print_error(
+                    &format!("Preset '{id}' not found"),
+                    CliExit::Error as u8,
+                    format,
+                );
                 return CliExit::Error;
             };
             let json = match preset.to_json() {

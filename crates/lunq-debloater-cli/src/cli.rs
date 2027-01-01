@@ -363,7 +363,8 @@ mod tests {
 
     #[test]
     fn rejects_remove_default_user_without_anti_resurrection() {
-        let res = Cli::try_parse_from(["lunq-debloater", "remove", "*Clipchamp*", "--default-user"]);
+        let res =
+            Cli::try_parse_from(["lunq-debloater", "remove", "*Clipchamp*", "--default-user"]);
         assert!(res.is_err());
     }
 }

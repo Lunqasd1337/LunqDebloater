@@ -71,9 +71,7 @@ impl ComWorker {
             })
             .map_err(|err| CoreError::Platform(format!("Failed to spawn COM MTA worker: {err}")))?;
 
-        init_rx
-            .recv()
-            .map_err(|_| CoreError::ComWorkerClosed)??;
+        init_rx.recv().map_err(|_| CoreError::ComWorkerClosed)??;
 
         Ok(Self {
             tx: Mutex::new(Some(tx)),
@@ -106,13 +104,17 @@ impl ComWorker {
         {
             let guard = self.tx.lock().map_err(|_| CoreError::ComWorkerClosed)?;
             let sender = guard.as_ref().ok_or(CoreError::ComWorkerClosed)?;
-            sender.send(job_static).map_err(|_| CoreError::ComWorkerClosed)?;
+            sender
+                .send(job_static)
+                .map_err(|_| CoreError::ComWorkerClosed)?;
         }
 
         let (lock, cvar) = &*pair;
         let mut res_guard = lock.lock().map_err(|_| CoreError::ComWorkerClosed)?;
         while res_guard.is_none() {
-            res_guard = cvar.wait(res_guard).map_err(|_| CoreError::ComWorkerClosed)?;
+            res_guard = cvar
+                .wait(res_guard)
+                .map_err(|_| CoreError::ComWorkerClosed)?;
         }
         res_guard.take().ok_or(CoreError::ComWorkerClosed)
     }

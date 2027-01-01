@@ -56,7 +56,10 @@ mod tests {
             }),
             CliExit::ElevationRequired
         );
-        assert_eq!(exit_code_for_error(&CoreError::Cancelled), CliExit::Cancelled);
+        assert_eq!(
+            exit_code_for_error(&CoreError::Cancelled),
+            CliExit::Cancelled
+        );
         assert_eq!(
             exit_code_for_error(&CoreError::CriticalPackageBlocked {
                 family_name: "pkg".to_string(),

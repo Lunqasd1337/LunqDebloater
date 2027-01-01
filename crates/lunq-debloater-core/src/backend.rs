@@ -25,7 +25,11 @@ impl DeploymentOutcome {
         }
     }
 
-    pub fn failed(hresult: u32, extended_hresult: Option<u32>, error_text: impl Into<String>) -> Self {
+    pub fn failed(
+        hresult: u32,
+        extended_hresult: Option<u32>,
+        error_text: impl Into<String>,
+    ) -> Self {
         Self {
             success: false,
             hresult,
@@ -50,7 +54,8 @@ impl DeploymentOutcome {
 
 /// WinRT `PackageManager` abstraction.
 pub trait PackageBackend: Send + Sync {
-    fn enumerate_packages(&self, include_all_users: bool) -> Result<Vec<RawPackageInfo>, CoreError>;
+    fn enumerate_packages(&self, include_all_users: bool)
+        -> Result<Vec<RawPackageInfo>, CoreError>;
 
     fn deprovision_for_all_users(
         &self,

@@ -161,7 +161,10 @@ impl RegistryBackend for NativeRegistryBackend {
             if status.is_err() {
                 return Err(CoreError::RegistryError {
                     path: format!(r"{subkey}\{value_name}"),
-                    message: format!("RegQueryValueExW(DWORD) failed with Win32 code {}", status.0),
+                    message: format!(
+                        "RegQueryValueExW(DWORD) failed with Win32 code {}",
+                        status.0
+                    ),
                 });
             }
             if data_type != REG_DWORD || byte_len != std::mem::size_of::<u32>() as u32 {
@@ -182,15 +185,8 @@ impl RegistryBackend for NativeRegistryBackend {
         let key = create_key(hive, subkey)?;
         let value_w = to_wide_null(value_name);
         let bytes = data.to_le_bytes();
-        let status = unsafe {
-            RegSetValueExW(
-                key.0,
-                PCWSTR(value_w.as_ptr()),
-                0,
-                REG_DWORD,
-                Some(&bytes),
-            )
-        };
+        let status =
+            unsafe { RegSetValueExW(key.0, PCWSTR(value_w.as_ptr()), 0, REG_DWORD, Some(&bytes)) };
         if status.is_ok() {
             Ok(())
         } else {
@@ -214,15 +210,8 @@ impl RegistryBackend for NativeRegistryBackend {
         let data_w = to_wide_null(data);
         let byte_slice =
             unsafe { std::slice::from_raw_parts(data_w.as_ptr() as *const u8, data_w.len() * 2) };
-        let status = unsafe {
-            RegSetValueExW(
-                key.0,
-                PCWSTR(value_w.as_ptr()),
-                0,
-                REG_SZ,
-                Some(byte_slice),
-            )
-        };
+        let status =
+            unsafe { RegSetValueExW(key.0, PCWSTR(value_w.as_ptr()), 0, REG_SZ, Some(byte_slice)) };
         if status.is_ok() {
             Ok(())
         } else {

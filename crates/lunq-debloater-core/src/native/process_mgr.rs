@@ -40,8 +40,9 @@ impl ProcessBackend for NativeProcessBackend {
         let mut terminated = Vec::new();
 
         unsafe {
-            let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
-                .map_err(|e| CoreError::Platform(format!("CreateToolhelp32Snapshot failed: {e}")))?;
+            let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).map_err(|e| {
+                CoreError::Platform(format!("CreateToolhelp32Snapshot failed: {e}"))
+            })?;
 
             let mut entry = PROCESSENTRY32W {
                 dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
