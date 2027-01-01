@@ -1,0 +1,42 @@
+[workspace]
+resolver = "2"
+members = ["crates/lunq-debloater-core", "crates/lunq-debloater-cli"]
+
+[workspace.package]
+version = "0.4.0"
+edition = "2021"
+license = "MIT"
+authors = ["Lunqasd1337"]
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+tokio = { version = "1", features = ["rt", "sync"] }
+clap = { version = "4", features = ["derive", "env"] }
+comfy-table = "7"
+indicatif = "0.17"
+inquire = "0.7"
+ctrlc = { version = "3", features = ["termination"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+windows = { version = "0.58", features = [
+    "Foundation",
+    "Foundation_Collections",
+    "ApplicationModel",
+    "Management_Deployment",
+    "Storage",
+    "System",
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_Registry",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_Services",
+    "Win32_System_Threading",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_EventLog",
+    "Win32_UI_Shell",
+    "Win32_System_SystemInformation",
+] }
