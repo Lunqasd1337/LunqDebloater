@@ -7,13 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-- Replaced the previous built-in presets (`safe_bloat`, `gaming_clean`) with a single built-in **`LUNQTWEAKS`** preset covering 25 consumer/telemetry UWP packages (including Widgets/WebExperience, Teams, Copilot, Bing, Outlook, Paint, YourPhone, DevHome, QuickAssist) plus Microsoft OneDrive removal (`Preset::remove_onedrive = true`), while preserving Store, Xbox, Gaming Services, and video codecs.
-- Added `Preset::remove_onedrive` (`#[serde(default)]`) support to `lunq-debloater remove --preset` and updated the interactive preset menu (`commands/menu.rs`) to offer running-process termination (`Terminate` default / `Defer`) so Widgets and WebExperience remove cleanly.
-
 ### Planned
 - `crates/lunq-debloater-ui` graphical frontend built on top of `lunq-debloater-core`.
 - Optional shared mock crate (`lunq-debloater-testkit`) and black-box CLI E2E test crate.
+
+## [0.7.0] - 2027-01-01
+
+### Changed
+- Replaced the previous built-in presets (`safe_bloat`, `gaming_clean`) with a single built-in **`LUNQTWEAKS`** preset covering 25 consumer/telemetry UWP packages (including Widgets/WebExperience, Teams, Copilot, Bing, Outlook, Paint, YourPhone, DevHome, QuickAssist) plus Microsoft OneDrive removal (`Preset::remove_onedrive = true`), while preserving Store, Xbox, Gaming Services, and video codecs.
+- Added `Preset::remove_onedrive` (`#[serde(default)]`) support to `lunq-debloater remove --preset` and updated the interactive preset menu (`commands/menu.rs`) to offer running-process termination (`Terminate` default / `Defer`) so Widgets and WebExperience remove cleanly.
 
 ## [0.6.1] - 2027-01-01
 
