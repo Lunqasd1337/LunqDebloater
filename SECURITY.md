@@ -4,7 +4,7 @@
 
 | Component | Version | Supported OS |
 | :--- | :--- | :--- |
-| `lunq-debloater-core` | `0.4.x` | Windows 11 24H2–26H2 (build `26100+`; verified on build `26300` Enterprise) |
+| `lunq-debloater-core` | `0.4.x` | Windows 11 24H2–26H2 (build `26100+`) |
 | `lunq-debloater-cli` | `0.4.x` | Windows 11 24H2–26H2 (build `26100+`) |
 
 Older Windows versions may run `Safe` mode WinRT APIs, but `CRITICAL_PACKAGE_PREFIXES` and `RemoveDefaultMicrosoftStorePackages` policy checks specifically target Windows 11 24H2–26H2.
