@@ -7,13 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-- PowerShell one-line launcher (`scripts/run.ps1`) supporting `irm ... | iex`: caches `lunq-debloater.exe` in `%LOCALAPPDATA%\LunqDebloater\bin`, verifies SHA-256 against `SHA256SUMS.txt`, automatically elevates via UAC (`-Verb RunAs`), and supports `-Install`, `-NoElevate`, `-ForceDownload`, `-Version`, and `-CommandArgs`.
-- Interactive main menu in `lunq-debloater-cli` (`commands/menu.rs`) when launched with no subcommand in an interactive terminal (with safe non-interactive/JSON fallback to help/error so pipes and CI never hang).
-
 ### Planned
 - `crates/lunq-debloater-ui` graphical frontend built on top of `lunq-debloater-core`.
 - Optional shared mock crate (`lunq-debloater-testkit`) and black-box CLI E2E test crate.
+
+## [0.5.0] - 2027-01-01
+
+### Added
+- PowerShell one-line launcher (`scripts/run.ps1`) supporting `irm ... | iex`: caches `lunq-debloater.exe` in `%LOCALAPPDATA%\LunqDebloater\bin`, verifies SHA-256 against `SHA256SUMS.txt`, automatically elevates via UAC (`-Verb RunAs`), and supports `-Install`, `-NoElevate`, `-ForceDownload`, `-Version`, and `-CommandArgs`.
+- Interactive main menu in `lunq-debloater-cli` (`commands/menu.rs`) when launched with no subcommand in an interactive terminal (with safe non-interactive/JSON fallback to help/error so pipes and CI never hang).
 
 ## [0.4.0] - 2026-12-29
 
