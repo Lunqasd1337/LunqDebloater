@@ -58,15 +58,17 @@ jobs:
           & $cli --version
           & $cli --help | Out-Null
 
-          $presets = & $cli presets list --format json | ConvertFrom-Json
-          if ($presets.Count -lt 2) {
-            throw "Expected at least 2 built-in presets, got $($presets.Count)"
+          $presets = @(& $cli presets list --format json | ConvertFrom-Json)
+          if ($presets.Count -lt 1 -or -not ($presets | Where-Object { $_.id -eq "LUNQTWEAKS" })) {
+            throw "Expected built-in preset LUNQTWEAKS, got $($presets.Count)"
           }
 
           $preflight = & $cli preflight --format json | ConvertFrom-Json
           if (-not $preflight.windows_build) {
             throw "Expected preflight windows_build to be populated"
           }
+
+          & $cli onedrive status --format json | ConvertFrom-Json | Out-Null
           Write-Host "Smoke checks passed (Windows build $($preflight.windows_build), presets: $($presets.Count))"
 
   linux:
