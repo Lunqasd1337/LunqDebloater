@@ -4,8 +4,8 @@
 
 | Component | Version | Supported OS |
 | :--- | :--- | :--- |
-| `lunq-debloater-core` | `0.1.x` | Windows 11 24H2–26H2 (build `26100+`; verified on build `26300` Enterprise) |
-| `lunq-debloater-cli` | `0.1.x` | Windows 11 24H2–26H2 (build `26100+`) |
+| `lunq-debloater-core` | `0.4.x` | Windows 11 24H2–26H2 (build `26100+`; verified on build `26300` Enterprise) |
+| `lunq-debloater-cli` | `0.4.x` | Windows 11 24H2–26H2 (build `26100+`) |
 
 Older Windows versions may run `Safe` mode WinRT APIs, but `CRITICAL_PACKAGE_PREFIXES` and `RemoveDefaultMicrosoftStorePackages` policy checks specifically target Windows 11 24H2–26H2.
 
@@ -59,7 +59,7 @@ cargo build --release -p lunq-debloater-cli --locked
 If you discover a security vulnerability (for example: privilege escalation beyond the documented scope, impersonation leak past `RevertToSelf`, command/path injection in manifest or registry handling, or unintended bypass of `DefaultGuardPolicy`):
 
 1. **Do not** open a public issue with exploit details.
-2. Report privately to the repository maintainer via your private contact channel or GitHub Security Advisories (once hosted).
+2. Report privately via [GitHub Security Advisories](https://github.com/Lunqasd1337/LunqDebloater/security/advisories/new).
 3. Include:
    - Affected crate/version (`lunq-debloater-core` / `lunq-debloater-cli`)
    - Windows build and edition (`lunq-debloater preflight --format json`)

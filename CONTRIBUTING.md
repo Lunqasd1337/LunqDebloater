@@ -8,20 +8,21 @@ Thank you for contributing! Because `LunqDebloater` manages privileged Windows 1
 - **Rust:** `stable-x86_64-pc-windows-msvc`.
 - **C++ Toolchain:** Visual Studio or Build Tools with **Desktop development with C++** and Windows 10/11 SDK (`10.0.26100.0`).
 
-If you use a plain PowerShell or `cmd` window instead of **Developer PowerShell for VS**, initialize MSVC first:
+If you use a plain PowerShell or `cmd` window instead of **Developer PowerShell for VS**, initialize MSVC (`vcvars64.bat`) first, for example:
 
 ```powershell
-cmd.exe /c 'call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" >nul && cargo test --workspace'
+cmd.exe /c 'call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat" >nul && cargo test --workspace'
 ```
 
 ## Required Quality Checks
 
-Every pull request must pass all three checks cleanly with zero warnings:
+Every pull request must pass all four checks cleanly with zero warnings (also enforced by GitHub Actions CI):
 
 ```powershell
-cargo test --workspace
-cargo clippy -p lunq-debloater-core --all-targets --features tokio -- -D warnings
-cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all -- --check
+cargo test --workspace --locked
+cargo clippy -p lunq-debloater-core --all-targets --features tokio --locked -- -D warnings
+cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 
 ## Testing Guidelines

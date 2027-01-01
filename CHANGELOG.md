@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `authors = ["Lunqasd1337"]` to workspace metadata and `clap` CLI header.
 - Interactive prompts in `remove --interactive` for enabling `anti-resurrection` and `C:\Users\Default\NTUSER.DAT` (`--default-user`) when not passed via flags.
 - Added unit test `selectable_packages_distinguish_arch_and_sort_apps_before_frameworks`.
+- Added GitHub Actions CI (`.github/workflows/ci.yml` on `windows-latest` & `ubuntu-latest`) and automated Windows x86_64 release workflow (`.github/workflows/release.yml` producing `lunq-debloater.exe`, ZIP bundle, and `SHA256SUMS.txt`).
+- Added `[profile.release]` tuning (`lto = "thin"`, `strip = "symbols"`, `codegen-units = 1`), dynamic Windows Kits `rc.exe` lookup in `build.rs`, and non-Windows `UwpEngine::new()` fallback (`CoreError::Platform`) enabling cross-platform mock testing.
+- Expanded automated test suite to 29 tests on Windows (30 on Linux) covering presets, `DefaultGuardPolicy`, CLI output formatting, journal validation, and `anti_resurrection` PFN deduplication.
+- Added GitHub community templates (`feature_request.yml`, `config.yml`, `PULL_REQUEST_TEMPLATE.md`, `dependabot.yml`) and updated `README.md` / `README.ru.md` / `SECURITY.md`.
 
 ### Fixed
 - Fixed `remove --interactive` collision bug when multiple architectures (`X64` / `X86`) share the same display name and `FamilyName` by passing a typed `SelectablePackage` wrapper directly to `inquire::MultiSelect` with `[arch | version]` labels.

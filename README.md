@@ -2,15 +2,42 @@
 
 # LunqDebloater
 
+[![CI](https://github.com/Lunqasd1337/LunqDebloater/actions/workflows/ci.yml/badge.svg)](https://github.com/Lunqasd1337/LunqDebloater/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Lunqasd1337/LunqDebloater?display_name=tag)](https://github.com/Lunqasd1337/LunqDebloater/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/Windows%2011-24H2--26H2-0078D6?logo=windows)](https://github.com/Lunqasd1337/LunqDebloater/releases)
+[![Rust](https://img.shields.io/badge/Rust-2021-orange?logo=rust)](Cargo.toml)
+
 Native **Windows 11 (24H2–26H2)** UWP/MSIX debloater written in **Rust** (`windows-rs` `0.58`).  
 Calls native Windows APIs directly — **no PowerShell scripts**, **no deprecated WMIC**, and **no direct SQLite edits to `StateRepository-Machine.srd`**.
 
-Tested on live **Windows 11 Build `26300` Enterprise (26H2)** with a full mock-based automated test suite.
+Tested on live **Windows 11 Build `26300` Enterprise (26H2)** with a full mock-based automated test suite and GitHub Actions CI/Release pipeline.
+
+---
+
+## Quick Start (Download)
+
+1. Download the latest `lunq-debloater.exe` (or `LunqDebloater-v*-windows-x86_64.zip`) and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/Lunqasd1337/LunqDebloater/releases).
+2. *(Optional)* Verify the SHA-256 checksum in PowerShell:
+   ```powershell
+   Get-FileHash .\lunq-debloater.exe -Algorithm SHA256
+   ```
+3. Inspect your system and preview a removal plan safely without Administrator rights:
+   ```powershell
+   .\lunq-debloater.exe preflight
+   .\lunq-debloater.exe scan --risk removable
+   .\lunq-debloater.exe remove --preset safe_bloat --dry-run
+   ```
+4. To execute removals, run an **elevated** terminal (or use `remove --interactive` for a multi-select checklist).
+
+> [!NOTE]
+> Unsigned builds calling native WinRT/DISM/token APIs may trigger SmartScreen or Defender heuristics — see [SECURITY.md](SECURITY.md) or build reproducibly from source via `cargo build --release --locked -p lunq-debloater-cli`.
 
 ---
 
 ## Table of Contents
 
+- [Quick Start (Download)](#quick-start-download)
 - [Why Native Windows APIs](#why-native-windows-apis)
 - [Workspace Architecture & Module Map](#workspace-architecture--module-map)
 - [Core Capabilities (`lunq-debloater-core`)](#core-capabilities-lunq-debloater-core)
@@ -64,7 +91,7 @@ LunqDebloater/
     │   ├── examples/
     │   │   └── scan_demo.rs                    # Read-only live scan example
     │   ├── tests/
-    │   │   └── core_tests.rs                   # 8 mock-based integration tests
+    │   │   └── core_tests.rs                   # Mock-based integration tests
     │   └── src/
     │       ├── lib.rs                          # Public re-exports
     │       ├── engine.rs                       # `UwpEngine` facade
@@ -472,22 +499,24 @@ For unit testing or custom host integration, use `UwpEngine::with_backends(Backe
 
 In **Developer PowerShell for VS**:
 ```powershell
-cargo test --workspace
-cargo clippy -p lunq-debloater-core --all-targets --features tokio -- -D warnings
-cargo clippy --workspace --all-targets -- -D warnings
-cargo build --release -p lunq-debloater-cli   # -> target\release\lunq-debloater.exe
+cargo fmt --all -- --check
+cargo test --workspace --locked
+cargo test -p lunq-debloater-core --features tokio --locked
+cargo clippy -p lunq-debloater-core --all-targets --features tokio --locked -- -D warnings
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo build --release --locked -p lunq-debloater-cli   # -> target\release\lunq-debloater.exe
 cargo run --example scan_demo
 ```
 
-In a plain PowerShell / cmd without VS environment variables:
+In a plain PowerShell / cmd without VS environment variables, initialize `vcvars64.bat` for your installed Visual Studio version first (for example VS 2022 Community):
 ```powershell
-cmd.exe /c 'call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" >nul && cargo test --workspace --offline'
+cmd.exe /c 'call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat" >nul && cargo test --workspace --locked'
 ```
 
 ### 4-Level Testing Workflow
 
-1. **Level 1 — Automated Mock Tests (14 tests, 100% safe):**  
-   `cargo test --workspace` covers `GuardPolicy`, `DependencyGraph` blocking & topological ordering, Safe flow + DISM fallback + `0x80073D02` defer retry, Expert flow verifying `TrustedInstaller` reverts before WinRT, `0x80073CFA` retry + `ActivityId` Event Log lookup, elevation/cancellation, JSON journal & `Restorer`, `AntiResurrection` edition checks, CLI parsing, wildcard resolution, journal store, and exit codes.
+1. **Level 1 — Automated Mock Tests (29 tests on Windows / 30 on Linux, 100% safe):**  
+   `cargo test --workspace` covers `GuardPolicy`, `DependencyGraph` blocking & topological ordering, Safe flow + DISM fallback + `0x80073D02` defer retry, Expert flow verifying `TrustedInstaller` reverts before WinRT, `0x80073CFA` retry + `ActivityId` Event Log lookup, elevation/cancellation, JSON journal & `Restorer`, `AntiResurrection` edition & PFN deduplication checks, preset safety invariants, CLI parsing & JSON output formatting, wildcard resolution, journal store, and exit codes. Every push and pull request is verified automatically by [GitHub Actions CI](.github/workflows/ci.yml).
 2. **Level 2 — Live Read-Only Checks (no Admin required):**
    ```powershell
    $cli = ".\target\debug\lunq-debloater.exe"

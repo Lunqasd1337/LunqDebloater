@@ -2,15 +2,42 @@
 
 # LunqDebloater
 
+[![CI](https://github.com/Lunqasd1337/LunqDebloater/actions/workflows/ci.yml/badge.svg)](https://github.com/Lunqasd1337/LunqDebloater/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Lunqasd1337/LunqDebloater?display_name=tag)](https://github.com/Lunqasd1337/LunqDebloater/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/Windows%2011-24H2--26H2-0078D6?logo=windows)](https://github.com/Lunqasd1337/LunqDebloater/releases)
+[![Rust](https://img.shields.io/badge/Rust-2021-orange?logo=rust)](Cargo.toml)
+
 Нативная утилита и Rust-библиотека для удаления UWP/MSIX-приложений в **Windows 11 (24H2–26H2)** на базе **`windows-rs` `0.58`**.  
 Работает напрямую с нативными API Windows — **без PowerShell-скриптов**, **без устаревшего WMIC** и **без прямой правки SQLite-базы `StateRepository-Machine.srd`**.
 
-Проверена на живой **Windows 11 Build `26300` Enterprise (26H2)** и покрыта набором автоматизированных тестов на моках.
+Проверена на живой **Windows 11 Build `26300` Enterprise (26H2)**, покрыта автоматизированными тестами на моках и собирается через GitHub Actions.
+
+---
+
+## Быстрый старт (скачивание)
+
+1. Скачайте актуальный `lunq-debloater.exe` (или архив `LunqDebloater-v*-windows-x86_64.zip`) и файл `SHA256SUMS.txt` из раздела [GitHub Releases](https://github.com/Lunqasd1337/LunqDebloater/releases).
+2. *(Опционально)* Проверьте контрольную сумму SHA-256 в PowerShell:
+   ```powershell
+   Get-FileHash .\lunq-debloater.exe -Algorithm SHA256
+   ```
+3. Безопасно проверьте окружение и план удаления (права администратора не требуются):
+   ```powershell
+   .\lunq-debloater.exe preflight
+   .\lunq-debloater.exe scan --risk removable
+   .\lunq-debloater.exe remove --preset safe_bloat --dry-run
+   ```
+4. Для фактического удаления запустите терминал **от имени администратора** (или используйте интерактивный выбор `remove --interactive`).
+
+> [!NOTE]
+> Неподписанные бинарники, вызывающие нативные WinRT/DISM/token API, могут вызывать предупреждения SmartScreen или Windows Defender — подробнее в [SECURITY.md](SECURITY.md). При желании соберите утилиту из исходников: `cargo build --release --locked -p lunq-debloater-cli`.
 
 ---
 
 ## Содержание
 
+- [Быстрый старт (скачивание)](#быстрый-старт-скачивание)
 - [Почему нативные API Windows](#почему-нативные-api-windows)
 - [Архитектура workspace и карта модулей](#архитектура-workspace-и-карта-модулей)
 - [Возможности ядра (`lunq-debloater-core`)](#возможности-ядра-lunq-debloater-core)
@@ -64,7 +91,7 @@ LunqDebloater/
     │   ├── examples/
     │   │   └── scan_demo.rs                    # Read-only пример сканирования
     │   ├── tests/
-    │   │   └── core_tests.rs                   # 8 интеграционных тестов на моках
+    │   │   └── core_tests.rs                   # Интеграционные тесты на моках
     │   └── src/
     │       ├── lib.rs                          # Публичные реэкспорты
     │       ├── engine.rs                       # Фасад `UwpEngine`
@@ -472,22 +499,24 @@ async fn scan_and_stream() -> Result<(), Box<dyn std::error::Error>> {
 
 В **Developer PowerShell for VS**:
 ```powershell
-cargo test --workspace
-cargo clippy -p lunq-debloater-core --all-targets --features tokio -- -D warnings
-cargo clippy --workspace --all-targets -- -D warnings
-cargo build --release -p lunq-debloater-cli   # -> target\release\lunq-debloater.exe
+cargo fmt --all -- --check
+cargo test --workspace --locked
+cargo test -p lunq-debloater-core --features tokio --locked
+cargo clippy -p lunq-debloater-core --all-targets --features tokio --locked -- -D warnings
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo build --release --locked -p lunq-debloater-cli   # -> target\release\lunq-debloater.exe
 cargo run --example scan_demo
 ```
 
-Из обычного PowerShell / cmd без загруженных переменных среды VS:
+Из обычного PowerShell / cmd без загруженных переменных среды VS сначала инициализируйте `vcvars64.bat` для установленной версии Visual Studio (например, VS 2022 Community):
 ```powershell
-cmd.exe /c 'call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" >nul && cargo test --workspace --offline'
+cmd.exe /c 'call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat" >nul && cargo test --workspace --locked'
 ```
 
 ### 4 уровня тестирования
 
-1. **Уровень 1 — автоматические тесты на моках (14 тестов, полностью безопасно):**  
-   `cargo test --workspace` проверяет `GuardPolicy`, блокировку и топологический порядок `DependencyGraph`, Safe-пайплайн + DISM fallback + retry `0x80073D02`, Expert-пайплайн с гарантированным сбросом `TrustedInstaller` до WinRT, retry `0x80073CFA` + Event Log по `ActivityId`, проверку прав и отмены, JSON-журнал и `Restorer`, `AntiResurrection`, парсинг CLI, wildcard-поиск, хранилище журналов и exit-коды.
+1. **Уровень 1 — автоматические тесты на моках (29 тестов на Windows / 30 на Linux, полностью безопасно):**  
+   `cargo test --workspace` проверяет `GuardPolicy`, блокировку и топологический порядок `DependencyGraph`, Safe-пайплайн + DISM fallback + retry `0x80073D02`, Expert-пайплайн с гарантированным сбросом `TrustedInstaller` до WinRT, retry `0x80073CFA` + Event Log по `ActivityId`, проверку прав и отмены, JSON-журнал и `Restorer`, `AntiResurrection` (редакции и дедупликацию PFN), инварианты пресетов, парсинг CLI и JSON-вывод, wildcard-поиск, хранилище журналов и exit-коды. Каждый push и Pull Request автоматически проверяется в [GitHub Actions CI](.github/workflows/ci.yml).
 2. **Уровень 2 — живые read-only проверки (без прав администратора):**
    ```powershell
    $cli = ".\target\debug\lunq-debloater.exe"
