@@ -65,6 +65,7 @@ struct MockState {
     default_user_mount_count: usize,
     event_log_queries: Vec<String>,
     terminated_dirs: Vec<String>,
+    terminate_queues: HashMap<String, Vec<Vec<u32>>>,
 }
 
 struct MockPackages {
@@ -306,7 +307,13 @@ struct MockProcesses(Arc<Mutex<MockState>>);
 impl ProcessBackend for MockProcesses {
     fn terminate_processes_in_dir(&self, dir_path: &str) -> Result<Vec<u32>, CoreError> {
         let mut st = self.0.lock().unwrap();
+        st.call_log.push(format!("terminate:{dir_path}"));
         st.terminated_dirs.push(dir_path.to_string());
+        if let Some(queue) = st.terminate_queues.get_mut(dir_path) {
+            if !queue.is_empty() {
+                return Ok(queue.remove(0));
+            }
+        }
         Ok(vec![4242])
     }
 }
@@ -1162,6 +1169,158 @@ fn anti_resurrection_deduplicates_pfns_and_ignores_blank_entries() {
     assert_eq!(
         report.enterprise_policy_dynamic_pfns,
         vec!["Custom.App_12345".to_string()]
+    );
+}
+
+#[test]
+fn defer_policy_probes_immediate_removal_and_reports_deferred_on_in_use() {
+    let app = make_pkg(
+        "MicrosoftWindows.Client.WebExperience",
+        "cw5n1h2txyewy",
+        SignatureKind::Store,
+        false,
+        false,
+        Some(r"C:\Program Files\WindowsApps\WebExperience"),
+        vec![],
+    );
+
+    let state = Arc::new(Mutex::new(MockState::default()));
+    state.lock().unwrap().remove_queues.insert(
+        app.full_name.clone(),
+        vec![
+            DeploymentOutcome::failed(
+                HRESULT_PACKAGE_IN_USE,
+                Some(HRESULT_PACKAGE_IN_USE),
+                "in use",
+            ),
+            DeploymentOutcome::ok(),
+        ],
+    );
+
+    let engine = build_engine(
+        vec![app.clone()],
+        default_env(true, false),
+        Arc::clone(&state),
+    );
+    let policy = DefaultGuardPolicy::default();
+    let scanned = engine.scan(&ScanOptions::default(), &policy).unwrap();
+    let plan = engine
+        .build_plan(
+            &scanned,
+            std::slice::from_ref(&app.full_name),
+            RemovalMode::Safe,
+            InUsePolicy::DeferUntilReboot,
+            false,
+            &policy,
+        )
+        .unwrap();
+
+    let report = engine
+        .execute(&plan, |_| {}, &AtomicBool::new(false))
+        .unwrap();
+    assert_eq!(report.results.len(), 1);
+    assert_eq!(
+        report.results[0].outcome,
+        PackageExecutionOutcome::DeferredUntilReboot
+    );
+
+    let st = state.lock().unwrap();
+    assert_eq!(
+        st.call_log,
+        vec![
+            format!("remove:{}:defer=false", app.full_name),
+            format!("remove:{}:defer=true", app.full_name),
+        ]
+    );
+}
+
+#[test]
+fn terminate_policy_pre_terminates_coupled_packages_and_retries_respawned_pid() {
+    let widgets_rt = make_pkg(
+        "Microsoft.WidgetsPlatformRuntime",
+        "8wekyb3d8bbwe",
+        SignatureKind::Store,
+        false,
+        false,
+        Some(r"C:\Program Files\WindowsApps\WidgetsPlatformRuntime"),
+        vec![],
+    );
+    let web_exp = make_pkg(
+        "MicrosoftWindows.Client.WebExperience",
+        "cw5n1h2txyewy",
+        SignatureKind::Store,
+        false,
+        false,
+        Some(r"C:\Program Files\WindowsApps\WebExperience"),
+        vec![],
+    );
+
+    let state = Arc::new(Mutex::new(MockState::default()));
+    {
+        let mut st = state.lock().unwrap();
+        // Pre-pass kills PID 1001, Step C sees nothing, 0x80073D02 retry kills respawned PID 2002.
+        st.terminate_queues.insert(
+            r"C:\Program Files\WindowsApps\WidgetsPlatformRuntime".to_string(),
+            vec![vec![1001], vec![], vec![2002]],
+        );
+        st.terminate_queues.insert(
+            r"C:\Program Files\WindowsApps\WebExperience".to_string(),
+            vec![vec![3003], vec![]],
+        );
+        st.remove_queues.insert(
+            widgets_rt.full_name.clone(),
+            vec![
+                DeploymentOutcome::failed(
+                    HRESULT_PACKAGE_IN_USE,
+                    Some(HRESULT_PACKAGE_IN_USE),
+                    "respawned",
+                ),
+                DeploymentOutcome::ok(),
+            ],
+        );
+    }
+
+    let engine = build_engine(
+        vec![widgets_rt.clone(), web_exp.clone()],
+        default_env(true, false),
+        Arc::clone(&state),
+    );
+    let policy = DefaultGuardPolicy::default();
+    let scanned = engine.scan(&ScanOptions::default(), &policy).unwrap();
+    let plan = engine
+        .build_plan(
+            &scanned,
+            &[widgets_rt.full_name.clone(), web_exp.full_name.clone()],
+            RemovalMode::Safe,
+            InUsePolicy::TerminateRunning,
+            false,
+            &policy,
+        )
+        .unwrap();
+
+    let report = engine
+        .execute(&plan, |_| {}, &AtomicBool::new(false))
+        .unwrap();
+    assert_eq!(report.results.len(), 2);
+    assert_eq!(report.results[0].outcome, PackageExecutionOutcome::Removed);
+    assert_eq!(report.results[0].terminated_pids, vec![1001, 2002]);
+    assert_eq!(report.results[1].outcome, PackageExecutionOutcome::Removed);
+    assert_eq!(report.results[1].terminated_pids, vec![3003]);
+
+    let st = state.lock().unwrap();
+    let first_remove_idx = st
+        .call_log
+        .iter()
+        .position(|c| c.starts_with("remove:"))
+        .unwrap();
+    let pre_term_web_idx = st
+        .call_log
+        .iter()
+        .position(|c| c == r"terminate:C:\Program Files\WindowsApps\WebExperience")
+        .unwrap();
+    assert!(
+        pre_term_web_idx < first_remove_idx,
+        "WebExperience processes must be pre-terminated before removing WidgetsPlatformRuntime"
     );
 }
 

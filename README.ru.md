@@ -214,10 +214,10 @@ flowchart TD
      - `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\Deprovisioned\<PFN>`
      - `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\EndOfLife\<SID>\<FullName>` (для `S-1-5-18` и всех профилей `S-1-5-21-*` из `ProfileList`);
    - **гарантированно вызывает `RevertToSelf()` в `Drop` до возврата управления**, поэтому WinRT никогда не вызывается под `TrustedInstaller`.
-5. **Шаг C — остановка процессов (`InUsePolicy::TerminateRunning`)**: перечисляет процессы через `CreateToolhelp32Snapshot`, проверяет полный путь (`QueryFullProcessImageNameW`), сравнивает без учёта регистра с `InstalledPath\`, пропускает PID `0`, PID `4` и текущий процесс, затем вызывает `TerminateProcess`.
-6. **Шаг D — удаление пакета**: вызывает `RemovePackageWithOptionsAsync(full_name, RemovalOptions::RemoveForAllUsers)` (с флагом `RemovalOptions(8192)` / `DeferRemovalWhenPackagesAreInUse` при `InUsePolicy::DeferUntilReboot`).
-   - При `0x80073D02` (файлы заняты) и `defer_if_in_use == false` выполняет один повтор с отложенным удалением и помечает результат как `PackageExecutionOutcome::DeferredUntilReboot`.
+5. **Шаг C — остановка процессов (`InUsePolicy::TerminateRunning`)**: заранее останавливает процессы всех выбранных пакетов (для связанных пакетов вроде `WebExperience` + `WidgetsPlatformRuntime`) и повторно проверяет `InstalledPath\` перед каждым пакетом через `CreateToolhelp32Snapshot` + `QueryFullProcessImageNameW` (пропуская PID `0`, PID `4` и текущий процесс), вызывая `TerminateProcess` и дожидаясь выхода процесса через `WaitForSingleObject` до вызова WinRT.
+6. **Шаг D — удаление пакета**: сначала вызывает `RemovePackageWithOptionsAsync(full_name, RemovalOptions::RemoveForAllUsers)` без флага отложенного удаления, чтобы WinRT явно возвращал `0x80073D02`, а не скрывал отложенное удаление за `S_OK`.
    - При `0x80073CFA` в режиме `Expert` (если шаг B ещё не выполнялся) записывает `Deprovisioned` + `EndOfLife` под `TrustedInstaller` и повторяет удаление.
+   - При `0x80073D02` (файлы заняты) в режиме `TerminateRunning` проверяет перезапущенные процессы (новые PID) и один раз повторяет немедленное удаление; если пакет всё ещё занят (или выбран `DeferUntilReboot`), выполняет один повтор с `RemovalOptions(8192)` (`DeferRemovalWhenPackagesAreInUse`) и честно помечает результат как `PackageExecutionOutcome::DeferredUntilReboot`.
    - Извлекает `ExtendedErrorCode()`, `ErrorText()` и `ActivityId()`. При окончательном сбое запрашивает события из `Microsoft-Windows-AppXDeploymentServer/Operational` через `EvtQuery` (`*[System[Correlation[@ActivityID='{...}']]]`) и `EvtRender`.
 7. **Шаг E — запись журнала**: добавляет `JournalEntry` в `RemovalJournal`.
 

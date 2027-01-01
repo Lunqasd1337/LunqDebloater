@@ -261,7 +261,8 @@ pub fn print_execution_report(
             }
             PackageExecutionOutcome::DeferredUntilReboot => (
                 Cell::new("Deferred").fg(Color::Yellow),
-                "Will complete after reboot".to_string(),
+                "In use (0x80073D02); deferred until reboot (or retry with --in-use terminate)"
+                    .to_string(),
             ),
             PackageExecutionOutcome::Skipped(reason) => {
                 (Cell::new("Skipped").fg(Color::Cyan), reason.clone())

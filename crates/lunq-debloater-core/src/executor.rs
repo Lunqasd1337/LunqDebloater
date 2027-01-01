@@ -54,6 +54,36 @@ pub fn execute_plan(
     let mut results = Vec::with_capacity(plan.items.len());
     let total = plan.items.len().max(1);
 
+    // When terminating running processes across multiple packages (e.g. WebExperience +
+    // WidgetsPlatformRuntime), stop all planned targets up front so coupled apps do not
+    // immediately respawn each other while an earlier package is being removed.
+    let mut pre_terminated_pids: Vec<Vec<u32>> = vec![Vec::new(); plan.items.len()];
+    if plan.in_use_policy == InUsePolicy::TerminateRunning && plan.items.len() > 1 {
+        for (idx, item) in plan.items.iter().enumerate() {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(CoreError::Cancelled);
+            }
+            if let Some(path) = item.installed_path.as_deref() {
+                on_progress(ProgressEvent {
+                    package_full_name: Some(item.full_name.clone()),
+                    stage: ProgressStage::TerminatingProcesses,
+                    percent: 3,
+                    message: format!("Stopping running processes for {}", item.display_name),
+                });
+                match backends.processes.terminate_processes_in_dir(path) {
+                    Ok(pids) => pre_terminated_pids[idx] = pids,
+                    Err(err) => {
+                        debug!(
+                            path,
+                            error = %err,
+                            "Pre-removal process termination returned an error"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     for (idx, item) in plan.items.iter().enumerate() {
         if cancel.load(Ordering::Relaxed) {
             return Err(CoreError::Cancelled);
@@ -64,7 +94,7 @@ pub fn execute_plan(
 
         let mut dism_fallback_used = false;
         let mut end_of_life_applied = false;
-        let mut terminated_pids = Vec::new();
+        let mut terminated_pids = std::mem::take(&mut pre_terminated_pids[idx]);
         let mut created_registry_keys = Vec::new();
 
         let manifest_path = item
@@ -82,7 +112,6 @@ pub fn execute_plan(
             PlanAction::MarkAppxAllUserStore { user_sids, .. } => Some(user_sids.clone()),
             _ => None,
         });
-        let defer_default = matches!(plan.in_use_policy, InUsePolicy::DeferUntilReboot);
 
         // Step A: Deprovision strictly BEFORE removal.
         if has_deprovision {
@@ -189,7 +218,7 @@ pub fn execute_plan(
                     message: format!("Stopping running processes for {}", item.display_name),
                 });
                 match backends.processes.terminate_processes_in_dir(path) {
-                    Ok(pids) => terminated_pids = pids,
+                    Ok(pids) => merge_unique_pids(&mut terminated_pids, &pids),
                     Err(err) => {
                         debug!(path, error = %err, "Process termination step returned an error");
                     }
@@ -198,6 +227,8 @@ pub fn execute_plan(
         }
 
         // Step D: Call WinRT RemovePackageWithOptionsAsync (NEVER while impersonating TrustedInstaller).
+        // Always attempt immediate removal first (`defer_if_in_use = false`) so WinRT surfaces
+        // `0x80073D02` when a package is in use instead of silently deferring with `S_OK`.
         on_progress(ProgressEvent {
             package_full_name: Some(item.full_name.clone()),
             stage: ProgressStage::RemovingPackage,
@@ -207,7 +238,7 @@ pub fn execute_plan(
 
         let mut remove_res = backends.packages.remove_package_all_users(
             &item.full_name,
-            defer_default,
+            false,
             &|pct| {
                 let scaled = base_percent
                     .saturating_add(((u16::from(pct) * u16::from(span_percent)) / 100) as u8);
@@ -250,7 +281,7 @@ pub fn execute_plan(
                         created_registry_keys.extend(keys);
                         remove_res = backends.packages.remove_package_all_users(
                             &item.full_name,
-                            defer_default,
+                            false,
                             &|_| {},
                             cancel,
                         );
@@ -259,18 +290,40 @@ pub fn execute_plan(
             }
         }
 
-        // Retry once with DeferRemovalWhenPackagesAreInUse on 0x80073D02.
-        if !defer_default {
+        // If still in use (0x80073D02) under TerminateRunning, check once for respawned
+        // processes (new PIDs) and retry immediate removal before falling back to defer.
+        if plan.in_use_policy == InUsePolicy::TerminateRunning {
             if let Ok(out) = &remove_res {
                 if !out.success && out.effective_hresult() == HRESULT_PACKAGE_IN_USE {
-                    used_defer_retry = true;
-                    remove_res = backends.packages.remove_package_all_users(
-                        &item.full_name,
-                        true,
-                        &|_| {},
-                        cancel,
-                    );
+                    if let Some(path) = item.installed_path.as_deref() {
+                        if let Ok(pids) = backends.processes.terminate_processes_in_dir(path) {
+                            let prev_count = terminated_pids.len();
+                            merge_unique_pids(&mut terminated_pids, &pids);
+                            if terminated_pids.len() > prev_count {
+                                remove_res = backends.packages.remove_package_all_users(
+                                    &item.full_name,
+                                    false,
+                                    &|_| {},
+                                    cancel,
+                                );
+                            }
+                        }
+                    }
                 }
+            }
+        }
+
+        // Retry once with DeferRemovalWhenPackagesAreInUse on 0x80073D02 so the
+        // outcome is accurately reported as DeferredUntilReboot rather than Removed.
+        if let Ok(out) = &remove_res {
+            if !out.success && out.effective_hresult() == HRESULT_PACKAGE_IN_USE {
+                used_defer_retry = true;
+                remove_res = backends.packages.remove_package_all_users(
+                    &item.full_name,
+                    true,
+                    &|_| {},
+                    cancel,
+                );
             }
         }
 
@@ -369,6 +422,14 @@ pub fn execute_plan(
         results,
         journal,
     })
+}
+
+fn merge_unique_pids(dest: &mut Vec<u32>, incoming: &[u32]) {
+    for &pid in incoming {
+        if !dest.contains(&pid) {
+            dest.push(pid);
+        }
+    }
 }
 
 fn mark_appx_store_as_trusted_installer(

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Fixed false `Removed` status when removing running packages (such as `MicrosoftWindows.Client.WebExperience` and `Microsoft.WidgetsPlatformRuntime`) under `InUsePolicy::DeferUntilReboot`: `executor.rs` now probes immediate removal first so WinRT surfaces `0x80073D02`, then retries with `DeferRemovalWhenPackagesAreInUse` and accurately reports `DeferredUntilReboot`.
+- Improved `InUsePolicy::TerminateRunning` reliability: `NativeProcessBackend` now waits for terminated processes to exit via `WaitForSingleObject` before WinRT removal, and `executor.rs` pre-terminates all planned targets up front (preventing coupled packages like Widgets/WebExperience from respawning each other) and retries once if a new PID respawns on `0x80073D02`.
+
+### Added
+- Added running-package (`Defer` vs `Terminate`) policy selector to the interactive menu (`commands/menu.rs`) and more actionable `Deferred` details in CLI execution reports.
+
 ### Planned
 - `crates/lunq-debloater-ui` graphical frontend built on top of `lunq-debloater-core`.
 - Optional shared mock crate (`lunq-debloater-testkit`) and black-box CLI E2E test crate.

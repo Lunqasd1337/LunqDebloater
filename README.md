@@ -214,10 +214,10 @@ flowchart TD
      - `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\Deprovisioned\<PFN>`
      - `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\EndOfLife\<SID>\<FullName>` (for `S-1-5-18` and all `S-1-5-21-*` profiles in `ProfileList`).
    - **Unconditionally calls `RevertToSelf()` via `Drop` before returning**, guaranteeing WinRT calls never execute under `TrustedInstaller`.
-5. **Step C — In-Use Process Termination (`InUsePolicy::TerminateRunning`)**: Enumerates running processes via `CreateToolhelp32Snapshot`, resolves executable paths with `QueryFullProcessImageNameW`, matches case-insensitively against `InstalledPath\`, skips PID `0`, PID `4`, and the current process, and calls `TerminateProcess`.
-6. **Step D — Package Removal**: Calls `RemovePackageWithOptionsAsync(full_name, RemovalOptions::RemoveForAllUsers)` (ORed with `RemovalOptions(8192)` / `DeferRemovalWhenPackagesAreInUse` when `InUsePolicy::DeferUntilReboot`).
-   - On `0x80073D02` (in use) when `defer_if_in_use == false`, retries once with defer and records `PackageExecutionOutcome::DeferredUntilReboot`.
+5. **Step C — In-Use Process Termination (`InUsePolicy::TerminateRunning`)**: Pre-terminates processes across all planned packages (for multi-package runs such as `WebExperience` + `WidgetsPlatformRuntime`) and re-checks each package's `InstalledPath\` via `CreateToolhelp32Snapshot` + `QueryFullProcessImageNameW` (skipping PID `0`, PID `4`, and self), calling `TerminateProcess` and waiting for process exit (`WaitForSingleObject`) before invoking WinRT.
+6. **Step D — Package Removal**: Calls `RemovePackageWithOptionsAsync(full_name, RemovalOptions::RemoveForAllUsers)` immediately first so WinRT surfaces `0x80073D02` when files are in use instead of silently deferring with `S_OK`.
    - On `0x80073CFA` in `Expert` mode (if Step B had not yet run), applies `Deprovisioned` + `EndOfLife` under `TrustedInstaller` and retries once.
+   - On `0x80073D02` (in use) under `TerminateRunning`, checks once for newly respawned PIDs and retries immediate removal; if still in use (or under `DeferUntilReboot`), retries once with `RemovalOptions(8192)` (`DeferRemovalWhenPackagesAreInUse`) and accurately records `PackageExecutionOutcome::DeferredUntilReboot`.
    - Extracts `ExtendedErrorCode()`, `ErrorText()`, and `ActivityId()`. On final failure, queries `Microsoft-Windows-AppXDeploymentServer/Operational` via `EvtQuery` (`*[System[Correlation[@ActivityID='{...}']]]`) and `EvtRender`.
 7. **Step E — Audit Recording**: Appends a `JournalEntry` containing metadata, created registry keys, expert flag, and outcome to `RemovalJournal`.
 

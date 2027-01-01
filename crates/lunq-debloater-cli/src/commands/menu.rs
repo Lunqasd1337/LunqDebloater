@@ -69,6 +69,23 @@ impl fmt::Display for ExecutionChoice {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InUseChoice {
+    Defer,
+    Terminate,
+}
+
+impl fmt::Display for InUseChoice {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Defer => f.write_str("Defer until reboot if app is running (safe default)"),
+            Self::Terminate => f.write_str(
+                "Terminate running app processes first (needed for Widgets / background apps)",
+            ),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ScanChoice {
     Removable,
     All,
@@ -224,6 +241,16 @@ fn run_interactive_remove(
         true
     };
 
+    let in_use_choice = match Select::new(
+        "If a selected package is currently running:",
+        vec![InUseChoice::Defer, InUseChoice::Terminate],
+    )
+    .prompt()
+    {
+        Ok(choice) => choice,
+        Err(_) => return,
+    };
+
     let args = RemoveArgs {
         targets: Vec::new(),
         preset: None,
@@ -232,7 +259,10 @@ fn run_interactive_remove(
             ModeChoice::Safe => CliRemovalMode::Safe,
             ModeChoice::Expert => CliRemovalMode::Expert,
         },
-        in_use: CliInUsePolicy::Defer,
+        in_use: match in_use_choice {
+            InUseChoice::Defer => CliInUsePolicy::Defer,
+            InUseChoice::Terminate => CliInUsePolicy::Terminate,
+        },
         dry_run,
         yes: false,
         no_restore_point: false,
