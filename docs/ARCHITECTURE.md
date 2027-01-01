@@ -137,6 +137,14 @@ for each item in plan.items:
 - Pre-apply DWORD snapshots are saved in `AntiResurrectionReport::dword_backups` for exact `revert_anti_resurrection`.
 - When invoked via `lunq-debloater remove --anti-resurrection`, the report is embedded directly in `RemovalJournal::anti_resurrection` and automatically reverted by `restore_journal()` **before** restoring individual entries.
 
+### Microsoft OneDrive (`onedrive.rs` & `native/onedrive.rs`)
+- Separate from WinRT `PackageManager` because OneDrive is a Win32 application.
+- `NativeOneDriveBackend` resolves `%SystemRoot%\System32\OneDriveSetup.exe` (falling back to `%SystemRoot%\SysWOW64\OneDriveSetup.exe`), stops running `OneDrive.exe` processes (`TerminateProcess` + `WaitForSingleObject`), and runs `OneDriveSetup.exe /uninstall` directly with `CREATE_NO_WINDOW`, timeout, and `AtomicBool` cancellation.
+- Optional policies:
+  - `HKLM\SOFTWARE\Policies\Microsoft\Windows\OneDrive\DisableFileSyncNGSC = DWORD(1)` (snapshotted in `OneDriveReport::dword_backups` for exact `revert_onedrive_policies`).
+  - Removes `OneDriveSetup` from `C:\Users\Default\NTUSER.DAT\SOFTWARE\Microsoft\Windows\CurrentVersion\Run` via `RegistryBackend::with_default_user_hive`.
+- Never deletes user data in `%USERPROFILE%\OneDrive`.
+
 ---
 
 ## 8. Integrating a Future `crates/lunq-debloater-ui`

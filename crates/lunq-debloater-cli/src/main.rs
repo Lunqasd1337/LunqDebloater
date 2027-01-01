@@ -64,6 +64,9 @@ fn main() -> ExitCode {
         Some(Commands::AntiResurrection { action }) => {
             commands::anti_resurrection::run(&engine, action, args.format)
         }
+        Some(Commands::OneDrive { action }) => {
+            commands::onedrive::run(&engine, action, args.format, cancel)
+        }
     };
 
     ExitCode::from(exit)

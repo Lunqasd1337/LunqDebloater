@@ -1,15 +1,18 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use lunq_debloater_core::{
     builtin_presets, AntiResurrectionConfig, BackendSet, CoreError, DefaultGuardPolicy,
     DependencyGraph, DeploymentOutcome, DismBackend, EnvironmentCheck, EventLogBackend,
-    GuardPolicy, InUsePolicy, JournalEntry, MetadataBackend, PackageBackend,
-    PackageExecutionOutcome, PreflightBackend, PrivilegeProvider, ProcessBackend, RawPackageInfo,
-    RegistryBackend, RegistryRoot, RemovalJournal, RemovalMode, RestoreOutcome,
-    RestorePointBackend, RestorePointStatus, RiskLevel, ScanOptions, SignatureKind, UwpEngine,
-    HRESULT_PACKAGE_IN_USE, HRESULT_REMOVAL_FAILED,
+    GuardPolicy, InUsePolicy, JournalEntry, MetadataBackend, OneDriveBackend,
+    OneDriveRemovalOptions, OneDriveStatus, PackageBackend, PackageExecutionOutcome,
+    PreflightBackend, PrivilegeProvider, ProcessBackend, RawPackageInfo, RegistryBackend,
+    RegistryRoot, RemovalJournal, RemovalMode, RestoreOutcome, RestorePointBackend,
+    RestorePointStatus, RiskLevel, ScanOptions, SignatureKind, UwpEngine,
+    DEFAULT_USER_ONEDRIVE_VALUE, DEFAULT_USER_RUN_KEY, HRESULT_PACKAGE_IN_USE,
+    HRESULT_REMOVAL_FAILED, ONEDRIVE_DISABLE_FILE_SYNC_VALUE, ONEDRIVE_POLICY_KEY,
 };
 
 fn make_pkg(
@@ -66,6 +69,10 @@ struct MockState {
     event_log_queries: Vec<String>,
     terminated_dirs: Vec<String>,
     terminate_queues: HashMap<String, Vec<Vec<u32>>>,
+    onedrive_status: Option<OneDriveStatus>,
+    onedrive_terminated_pids: Vec<u32>,
+    onedrive_setup_exit_code: i32,
+    onedrive_setup_calls: Vec<(String, Vec<String>)>,
 }
 
 struct MockPackages {
@@ -360,6 +367,52 @@ impl MetadataBackend for MockMetadata {
     }
 }
 
+struct MockOneDrive(Arc<Mutex<MockState>>);
+
+impl OneDriveBackend for MockOneDrive {
+    fn detect_status(&self) -> OneDriveStatus {
+        let st = self.0.lock().unwrap();
+        st.onedrive_status.clone().unwrap_or_else(|| OneDriveStatus {
+            installed: true,
+            setup_exe_path: Some(r"C:\Windows\System32\OneDriveSetup.exe".to_string()),
+            install_paths: vec![r"C:\Program Files\Microsoft OneDrive\OneDrive.exe".to_string()],
+            running_pids: vec![7777],
+            policy_disabled: false,
+        })
+    }
+
+    fn terminate_onedrive(&self) -> Result<Vec<u32>, CoreError> {
+        let mut st = self.0.lock().unwrap();
+        st.call_log.push("onedrive_terminate".to_string());
+        if st.onedrive_terminated_pids.is_empty() {
+            Ok(vec![7777])
+        } else {
+            Ok(st.onedrive_terminated_pids.clone())
+        }
+    }
+
+    fn run_setup(
+        &self,
+        setup_exe: &str,
+        args: &[&str],
+        _timeout: Duration,
+        cancel: &AtomicBool,
+    ) -> Result<i32, CoreError> {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(CoreError::Cancelled);
+        }
+        let mut st = self.0.lock().unwrap();
+        let owned_args: Vec<String> = args.iter().map(|s| (*s).to_string()).collect();
+        st.call_log.push(format!(
+            "onedrive_setup:{setup_exe}:{}",
+            owned_args.join(" ")
+        ));
+        st.onedrive_setup_calls
+            .push((setup_exe.to_string(), owned_args));
+        Ok(st.onedrive_setup_exit_code)
+    }
+}
+
 fn default_env(elevated: bool, enterprise: bool) -> EnvironmentCheck {
     EnvironmentCheck {
         is_elevated: elevated,
@@ -398,6 +451,7 @@ fn build_engine(
         restore_point: Arc::new(MockRestorePoint),
         preflight: Arc::new(MockPreflight(env)),
         metadata: Arc::new(MockMetadata),
+        onedrive: Arc::new(MockOneDrive(Arc::clone(&state))),
     };
     UwpEngine::with_backends(backends)
 }
@@ -1322,6 +1376,221 @@ fn terminate_policy_pre_terminates_coupled_packages_and_retries_respawned_pid() 
         pre_term_web_idx < first_remove_idx,
         "WebExperience processes must be pre-terminated before removing WidgetsPlatformRuntime"
     );
+}
+
+#[test]
+fn onedrive_remove_stops_process_runs_uninstall_applies_policies_and_reverts_cleanly() {
+    let state = Arc::new(Mutex::new(MockState::default()));
+    state.lock().unwrap().dword_store.insert(
+        (
+            RegistryRoot::Hklm,
+            ONEDRIVE_POLICY_KEY.to_string(),
+            ONEDRIVE_DISABLE_FILE_SYNC_VALUE.to_string(),
+        ),
+        0,
+    );
+
+    let engine = build_engine(vec![], default_env(true, false), Arc::clone(&state));
+    let opts = OneDriveRemovalOptions {
+        create_restore_point: true,
+        disable_policy: true,
+        clean_default_user_run: true,
+        force_uninstall: false,
+    };
+
+    let plan = engine.plan_onedrive_removal(&opts);
+    assert!(plan
+        .actions
+        .iter()
+        .any(|a| a.contains(r"C:\Windows\System32\OneDriveSetup.exe /uninstall")));
+    assert!(plan
+        .warnings
+        .iter()
+        .any(|w| w.contains(r"%USERPROFILE%\OneDrive")));
+
+    let report = engine
+        .remove_onedrive(&opts, &AtomicBool::new(false))
+        .unwrap();
+    assert_eq!(
+        report.restore_point,
+        RestorePointStatus::Created { sequence_number: 7 }
+    );
+    assert!(report.uninstalled);
+    assert_eq!(report.uninstall_exit_code, Some(0));
+    assert_eq!(report.terminated_pids, vec![7777]);
+    assert!(report.policy_disabled);
+    assert!(report.default_user_cleaned);
+    assert_eq!(report.dword_backups.len(), 1);
+    assert_eq!(report.dword_backups[0].previous, Some(0));
+
+    {
+        let st = state.lock().unwrap();
+        let term_idx = st
+            .call_log
+            .iter()
+            .position(|c| c == "onedrive_terminate")
+            .unwrap();
+        let setup_idx = st
+            .call_log
+            .iter()
+            .position(|c| c.starts_with("onedrive_setup:"))
+            .unwrap();
+        assert!(term_idx < setup_idx);
+        assert_eq!(
+            st.onedrive_setup_calls,
+            vec![(
+                r"C:\Windows\System32\OneDriveSetup.exe".to_string(),
+                vec!["/uninstall".to_string()],
+            )]
+        );
+        assert_eq!(st.default_user_mount_count, 1);
+        assert!(!st.default_user_mounted);
+        assert!(st.deleted_values.contains(&(
+            RegistryRoot::Hklm,
+            format!(r"MockDefaultUser\{DEFAULT_USER_RUN_KEY}"),
+            DEFAULT_USER_ONEDRIVE_VALUE.to_string(),
+        )));
+        assert_eq!(
+            st.dword_store.get(&(
+                RegistryRoot::Hklm,
+                ONEDRIVE_POLICY_KEY.to_string(),
+                ONEDRIVE_DISABLE_FILE_SYNC_VALUE.to_string(),
+            )),
+            Some(&1)
+        );
+    }
+
+    assert!(engine.onedrive_status().policy_disabled);
+
+    // Reverting restores the exact previous DWORD (0).
+    engine.revert_onedrive_policies(&report).unwrap();
+    assert!(!engine.onedrive_status().policy_disabled);
+    assert_eq!(
+        state.lock().unwrap().dword_store.get(&(
+            RegistryRoot::Hklm,
+            ONEDRIVE_POLICY_KEY.to_string(),
+            ONEDRIVE_DISABLE_FILE_SYNC_VALUE.to_string(),
+        )),
+        Some(&0)
+    );
+
+    // Reinstall invokes OneDriveSetup.exe without /uninstall.
+    let (exe, code) = engine.reinstall_onedrive(&AtomicBool::new(false)).unwrap();
+    assert_eq!(exe, r"C:\Windows\System32\OneDriveSetup.exe");
+    assert_eq!(code, 0);
+}
+
+#[test]
+fn onedrive_remove_requires_elevation_handles_missing_setup_and_nonzero_exit() {
+    let opts = OneDriveRemovalOptions {
+        create_restore_point: false,
+        disable_policy: false,
+        clean_default_user_run: false,
+        force_uninstall: false,
+    };
+
+    // Non-elevated -> ElevationRequired.
+    let engine_no_admin = build_engine(
+        vec![],
+        default_env(false, false),
+        Arc::new(Mutex::new(MockState::default())),
+    );
+    let err = engine_no_admin
+        .remove_onedrive(&opts, &AtomicBool::new(false))
+        .unwrap_err();
+    assert!(matches!(err, CoreError::ElevationRequired { .. }));
+
+    // Missing OneDriveSetup.exe (while installed) -> Platform error when no policy steps requested.
+    let state_missing = Arc::new(Mutex::new(MockState {
+        onedrive_status: Some(OneDriveStatus {
+            installed: true,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }));
+    let engine_missing = build_engine(vec![], default_env(true, false), state_missing);
+    let err = engine_missing
+        .remove_onedrive(&opts, &AtomicBool::new(false))
+        .unwrap_err();
+    assert!(matches!(err, CoreError::Platform(_)));
+
+    // Non-zero exit code from OneDriveSetup.exe /uninstall -> Platform error (and skips policy write).
+    let state_fail = Arc::new(Mutex::new(MockState {
+        onedrive_setup_exit_code: 5,
+        ..Default::default()
+    }));
+    let engine_fail = build_engine(vec![], default_env(true, false), Arc::clone(&state_fail));
+    let err = engine_fail
+        .remove_onedrive(
+            &OneDriveRemovalOptions {
+                create_restore_point: false,
+                disable_policy: true,
+                clean_default_user_run: false,
+                force_uninstall: false,
+            },
+            &AtomicBool::new(false),
+        )
+        .unwrap_err();
+    assert!(matches!(err, CoreError::Platform(_)));
+    assert!(state_fail.lock().unwrap().written_dwords.is_empty());
+}
+
+#[test]
+fn onedrive_remove_skips_uninstall_when_already_uninstalled_unless_forced() {
+    let already_gone = OneDriveStatus {
+        installed: false,
+        setup_exe_path: Some(r"C:\Windows\System32\OneDriveSetup.exe".to_string()),
+        install_paths: vec![],
+        running_pids: vec![],
+        policy_disabled: false,
+    };
+
+    let state = Arc::new(Mutex::new(MockState {
+        onedrive_status: Some(already_gone),
+        ..Default::default()
+    }));
+    let engine = build_engine(vec![], default_env(true, false), Arc::clone(&state));
+
+    // No policies & not installed -> empty plan and clean no-op without calling setup.
+    let noop_opts = OneDriveRemovalOptions::default();
+    let noop_plan = engine.plan_onedrive_removal(&noop_opts);
+    assert!(noop_plan.actions.is_empty());
+    let noop_report = engine
+        .remove_onedrive(&noop_opts, &AtomicBool::new(false))
+        .unwrap();
+    assert_eq!(noop_report.restore_point, RestorePointStatus::Skipped);
+    assert!(!noop_report.uninstalled);
+    assert!(state.lock().unwrap().onedrive_setup_calls.is_empty());
+
+    // Policy-only when already uninstalled -> applies policy without running OneDriveSetup.exe.
+    let policy_opts = OneDriveRemovalOptions {
+        create_restore_point: false,
+        disable_policy: true,
+        clean_default_user_run: false,
+        force_uninstall: false,
+    };
+    let policy_plan = engine.plan_onedrive_removal(&policy_opts);
+    assert_eq!(policy_plan.actions.len(), 1);
+    assert!(policy_plan.actions[0].contains(ONEDRIVE_DISABLE_FILE_SYNC_VALUE));
+    let policy_report = engine
+        .remove_onedrive(&policy_opts, &AtomicBool::new(false))
+        .unwrap();
+    assert!(!policy_report.uninstalled);
+    assert!(policy_report.policy_disabled);
+    assert!(state.lock().unwrap().onedrive_setup_calls.is_empty());
+
+    // Explicit --force -> runs OneDriveSetup.exe /uninstall anyway.
+    let force_opts = OneDriveRemovalOptions {
+        create_restore_point: false,
+        disable_policy: false,
+        clean_default_user_run: false,
+        force_uninstall: true,
+    };
+    let force_report = engine
+        .remove_onedrive(&force_opts, &AtomicBool::new(false))
+        .unwrap();
+    assert!(force_report.uninstalled);
+    assert_eq!(state.lock().unwrap().onedrive_setup_calls.len(), 1);
 }
 
 #[cfg(not(windows))]

@@ -405,6 +405,11 @@ lunq-debloater preflight --format json
 - `lunq-debloater anti-resurrection apply [--enterprise-policy <PFN>...] [--no-silent-apps] [--no-consumer-features] [--default-user] [--report <PATH>]`
 - `lunq-debloater anti-resurrection revert --report <PATH>`
 
+#### `onedrive`
+- `lunq-debloater onedrive status` — проверка установки OneDrive, пути `OneDriveSetup.exe` (`System32`/`SysWOW64`), запущенных PID и статуса политики `DisableFileSyncNGSC` (read-only, без прав администратора).
+- `lunq-debloater onedrive remove [--dry-run] [--yes] [--no-restore-point] [--disable-policy] [--default-user] [--force] [--report <PATH>]` — остановка `OneDrive.exe`, запуск `%SystemRoot%\System32\OneDriveSetup.exe /uninstall` (с fallback на `SysWOW64`; пропускается, если OneDrive уже удалён, пока не указан `--force`), опционально установка политики `HKLM\SOFTWARE\Policies\Microsoft\Windows\OneDrive\DisableFileSyncNGSC = 1` (`--disable-policy`) и удаление `OneDriveSetup` из `C:\Users\Default\NTUSER.DAT\...\Run` (`--default-user`). Файлы пользователя в `%USERPROFILE%\OneDrive` никогда не удаляются.
+- `lunq-debloater onedrive restore [--report <PATH>] [--reinstall]` — откат сохранённой политики OneDrive и/или запуск `OneDriveSetup.exe` для повторной установки.
+
 ### Скриптинг и пайпы в PowerShell
 
 ```powershell

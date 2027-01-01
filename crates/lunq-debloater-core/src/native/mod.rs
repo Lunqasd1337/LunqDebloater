@@ -2,6 +2,7 @@ pub mod com_worker;
 pub mod dism_ffi;
 pub mod event_log;
 pub mod manifest_meta;
+pub mod onedrive;
 pub mod preflight;
 pub mod privilege;
 pub mod process_mgr;
@@ -44,5 +45,6 @@ pub fn build_native_backends() -> Result<BackendSet, CoreError> {
         restore_point: Arc::new(restore_point::NativeRestorePointBackend::new()),
         preflight: Arc::new(preflight::NativePreflightBackend::new()),
         metadata: Arc::new(manifest_meta::NativeMetadataBackend::new()),
+        onedrive: Arc::new(onedrive::NativeOneDriveBackend::new()),
     })
 }

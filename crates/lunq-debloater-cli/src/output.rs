@@ -5,8 +5,9 @@ use comfy_table::modifiers::UTF8_ROUND_CORNERS;
 use comfy_table::presets::UTF8_FULL;
 use comfy_table::{Cell, Color, ContentArrangement, Table};
 use lunq_debloater_core::{
-    AntiResurrectionReport, EnvironmentCheck, ExecutionReport, PackageExecutionOutcome,
-    PackageInfo, Preset, RemovalPlan, RestoreOutcome, RestorePointStatus, RiskLevel,
+    AntiResurrectionReport, EnvironmentCheck, ExecutionReport, OneDrivePlan, OneDriveReport,
+    OneDriveStatus, PackageExecutionOutcome, PackageInfo, Preset, RemovalPlan, RestoreOutcome,
+    RestorePointStatus, RiskLevel,
 };
 use serde::Serialize;
 
@@ -404,6 +405,161 @@ pub fn print_anti_resurrection_report(report: &AntiResurrectionReport, format: O
         Cell::new("Exact pre-apply DWORD backup"),
     ]);
     println!("{table}");
+}
+
+pub fn print_onedrive_status(status: &OneDriveStatus, format: OutputFormat) {
+    if format == OutputFormat::Json {
+        print_json(status);
+        return;
+    }
+
+    let mut table = new_table();
+    table.set_header(vec!["Property", "Value"]);
+    table.add_row(vec![Cell::new("Installed"), bool_cell(status.installed)]);
+    table.add_row(vec![
+        Cell::new("Setup Binary"),
+        Cell::new(
+            status
+                .setup_exe_path
+                .as_deref()
+                .unwrap_or("Not found (System32 / SysWOW64)"),
+        ),
+    ]);
+    table.add_row(vec![
+        Cell::new("Install Paths"),
+        Cell::new(if status.install_paths.is_empty() {
+            "-".to_string()
+        } else {
+            status.install_paths.join("\n")
+        }),
+    ]);
+    table.add_row(vec![
+        Cell::new("Running PIDs"),
+        Cell::new(if status.running_pids.is_empty() {
+            "none".to_string()
+        } else {
+            status
+                .running_pids
+                .iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        }),
+    ]);
+    table.add_row(vec![
+        Cell::new("DisableFileSyncNGSC Policy"),
+        bool_cell(status.policy_disabled),
+    ]);
+    println!("{table}");
+}
+
+pub fn print_onedrive_plan(plan: &OneDrivePlan, format: OutputFormat) {
+    if format == OutputFormat::Json {
+        print_json(plan);
+        return;
+    }
+
+    println!(
+        "OneDrive Removal Plan | restore_point={} | disable_policy={} | default_user={}",
+        plan.options.create_restore_point,
+        plan.options.disable_policy,
+        plan.options.clean_default_user_run
+    );
+
+    if !plan.actions.is_empty() {
+        let mut table = new_table();
+        table.set_header(vec!["Step", "Action"]);
+        for (idx, action) in plan.actions.iter().enumerate() {
+            table.add_row(vec![Cell::new((idx + 1).to_string()), Cell::new(action)]);
+        }
+        println!("{table}");
+    } else {
+        println!("Planned actions: 0");
+    }
+
+    for warning in &plan.warnings {
+        println!("Note: {warning}");
+    }
+}
+
+pub fn print_onedrive_report(
+    report: &OneDriveReport,
+    report_path: Option<&Path>,
+    format: OutputFormat,
+) {
+    if format == OutputFormat::Json {
+        #[derive(Serialize)]
+        struct JsonOneDriveOutput<'a> {
+            report: &'a OneDriveReport,
+            report_path: Option<&'a Path>,
+        }
+        print_json(&JsonOneDriveOutput {
+            report,
+            report_path,
+        });
+        return;
+    }
+
+    let rp_text = match &report.restore_point {
+        RestorePointStatus::Created { sequence_number } => {
+            format!("Created (seq #{sequence_number})")
+        }
+        RestorePointStatus::DisabledBySystem => "Disabled by system".to_string(),
+        RestorePointStatus::Skipped => "Skipped".to_string(),
+        RestorePointStatus::Failed(err) => format!("Failed ({err})"),
+    };
+    println!("Restore Point: {rp_text}");
+
+    let mut table = new_table();
+    table.set_header(vec!["Step", "Status", "Details"]);
+    let uninstall_status = if report.uninstalled {
+        Cell::new("yes").fg(Color::Green)
+    } else if report.uninstall_exit_code.is_none() {
+        Cell::new("skipped").fg(Color::Cyan)
+    } else {
+        Cell::new("no").fg(Color::Yellow)
+    };
+    table.add_row(vec![
+        Cell::new("OneDrive Uninstall"),
+        uninstall_status,
+        Cell::new(match (&report.setup_exe_path, report.uninstall_exit_code) {
+            (Some(exe), Some(code)) => format!("{exe} /uninstall (exit {code})"),
+            (Some(_), None) => "Skipped (already uninstalled)".to_string(),
+            (None, _) => "OneDriveSetup.exe not found".to_string(),
+        }),
+    ]);
+    table.add_row(vec![
+        Cell::new("Stopped Processes"),
+        Cell::new(report.terminated_pids.len().to_string()),
+        Cell::new(if report.terminated_pids.is_empty() {
+            "none running".to_string()
+        } else {
+            report
+                .terminated_pids
+                .iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        }),
+    ]);
+    table.add_row(vec![
+        Cell::new("DisableFileSyncNGSC Policy"),
+        bool_cell(report.policy_disabled),
+        Cell::new(r"HKLM\SOFTWARE\Policies\Microsoft\Windows\OneDrive"),
+    ]);
+    table.add_row(vec![
+        Cell::new("Default User Run Key"),
+        bool_cell(report.default_user_cleaned),
+        Cell::new(r"C:\Users\Default\NTUSER.DAT\...\Run\OneDriveSetup"),
+    ]);
+    println!("{table}");
+
+    if let Some(hint) = &report.reinstall_hint {
+        println!("Reinstall hint: {hint}");
+    }
+    if let Some(path) = report_path {
+        println!("Report saved: {}", path.display());
+    }
 }
 
 fn new_table() -> Table {

@@ -6,6 +6,7 @@ pub mod executor;
 pub mod guard;
 pub mod journal;
 pub mod model;
+pub mod onedrive;
 pub mod planner;
 pub mod presets;
 pub mod restorer;
@@ -23,8 +24,9 @@ pub use anti_resurrection::{
 #[cfg(feature = "tokio")]
 pub use async_tokio::AsyncUwpEngine;
 pub use backend::{
-    BackendSet, DeploymentOutcome, DismBackend, EventLogBackend, MetadataBackend, PackageBackend,
-    PreflightBackend, PrivilegeProvider, ProcessBackend, RegistryBackend, RestorePointBackend,
+    BackendSet, DeploymentOutcome, DismBackend, EventLogBackend, MetadataBackend, OneDriveBackend,
+    PackageBackend, PreflightBackend, PrivilegeProvider, ProcessBackend, RegistryBackend,
+    RestorePointBackend,
 };
 pub use engine::UwpEngine;
 pub use error::{
@@ -38,5 +40,10 @@ pub use model::{
     PackageExecutionResult, PackageInfo, PlanAction, PlannedPackage, ProgressEvent, ProgressStage,
     RawPackageInfo, RegistryRoot, RemovalMode, RemovalPlan, RestoreOutcome, RestorePointStatus,
     RiskLevel, ScanOptions, SignatureKind,
+};
+pub use onedrive::{
+    OneDrivePlan, OneDriveRemovalOptions, OneDriveReport, OneDriveStatus,
+    DEFAULT_USER_ONEDRIVE_VALUE, DEFAULT_USER_RUN_KEY, ONEDRIVE_DISABLE_FILE_SYNC_VALUE,
+    ONEDRIVE_POLICY_KEY,
 };
 pub use presets::{builtin_presets, Preset};

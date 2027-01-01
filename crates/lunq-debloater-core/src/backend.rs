@@ -1,8 +1,10 @@
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::error::CoreError;
 use crate::model::{EnvironmentCheck, RawPackageInfo, RegistryRoot, RestorePointStatus};
+use crate::onedrive::OneDriveStatus;
 
 /// Standardized result from a WinRT `PackageManager` async deployment call.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -167,6 +169,19 @@ pub trait MetadataBackend: Send + Sync {
     fn calculate_disk_size(&self, installed_path: &str) -> Option<u64>;
 }
 
+/// Native Microsoft OneDrive detection, process termination, and setup runner abstraction.
+pub trait OneDriveBackend: Send + Sync {
+    fn detect_status(&self) -> OneDriveStatus;
+    fn terminate_onedrive(&self) -> Result<Vec<u32>, CoreError>;
+    fn run_setup(
+        &self,
+        setup_exe: &str,
+        args: &[&str],
+        timeout: Duration,
+        cancel: &AtomicBool,
+    ) -> Result<i32, CoreError>;
+}
+
 /// Container bundling all backend traits for `UwpEngine`.
 #[derive(Clone)]
 pub struct BackendSet {
@@ -179,4 +194,5 @@ pub struct BackendSet {
     pub restore_point: Arc<dyn RestorePointBackend>,
     pub preflight: Arc<dyn PreflightBackend>,
     pub metadata: Arc<dyn MetadataBackend>,
+    pub onedrive: Arc<dyn OneDriveBackend>,
 }

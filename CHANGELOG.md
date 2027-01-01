@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Native Microsoft OneDrive removal (`onedrive.rs`, `native/onedrive.rs`, `lunq-debloater onedrive status|remove|restore`, and interactive menu entry): stops running `OneDrive.exe` processes, runs `%SystemRoot%\System32\OneDriveSetup.exe /uninstall` (with `SysWOW64` fallback), optionally disables OneDrive via `HKLM\SOFTWARE\Policies\Microsoft\Windows\OneDrive\DisableFileSyncNGSC = 1` (`--disable-policy`, with lossless revert snapshot) and removes `OneDriveSetup` autostart from `C:\Users\Default\NTUSER.DAT\...\Run` (`--default-user`), while never deleting user files in `%USERPROFILE%\OneDrive`.
+
+### Changed
+- Simplified the interactive main menu (`commands/menu.rs`) by removing the redundant `Execution mode: Preview plan only (Dry-Run)` step; interactive and preset removals always show the full removal plan table before the final `Proceed with removing ...? (y/N)` confirmation prompt (the CLI `--dry-run` flag remains available).
+
 ### Planned
 - `crates/lunq-debloater-ui` graphical frontend built on top of `lunq-debloater-core`.
 - Optional shared mock crate (`lunq-debloater-testkit`) and black-box CLI E2E test crate.

@@ -405,6 +405,11 @@ Builds a Dry-Run `RemovalPlan`, optionally prompts for confirmation, removes pac
 - `lunq-debloater anti-resurrection apply [--enterprise-policy <PFN>...] [--no-silent-apps] [--no-consumer-features] [--default-user] [--report <PATH>]`
 - `lunq-debloater anti-resurrection revert --report <PATH>`
 
+#### `onedrive`
+- `lunq-debloater onedrive status` — inspect OneDrive installation, `System32`/`SysWOW64` `OneDriveSetup.exe` path, running PIDs, and `DisableFileSyncNGSC` policy state (read-only, no Admin required).
+- `lunq-debloater onedrive remove [--dry-run] [--yes] [--no-restore-point] [--disable-policy] [--default-user] [--force] [--report <PATH>]` — stop running `OneDrive.exe`, run `%SystemRoot%\System32\OneDriveSetup.exe /uninstall` (with `SysWOW64` fallback; skipped if already uninstalled unless `--force` is set), optionally set `HKLM\SOFTWARE\Policies\Microsoft\Windows\OneDrive\DisableFileSyncNGSC = 1` (`--disable-policy`) and remove `OneDriveSetup` from `C:\Users\Default\NTUSER.DAT\...\Run` (`--default-user`). User files in `%USERPROFILE%\OneDrive` are never deleted.
+- `lunq-debloater onedrive restore [--report <PATH>] [--reinstall]` — revert saved OneDrive policy changes and/or launch `OneDriveSetup.exe` to reinstall.
+
 ### PowerShell Scripting & Pipeline Recipes
 
 ```powershell

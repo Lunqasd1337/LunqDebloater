@@ -13,6 +13,10 @@ use crate::model::{
     EnvironmentCheck, ExecutionReport, InUsePolicy, PackageInfo, ProgressEvent, RemovalMode,
     RemovalPlan, RestoreOutcome, ScanOptions,
 };
+use crate::onedrive::{
+    detect_onedrive_status, plan_onedrive_removal, reinstall_onedrive, remove_onedrive,
+    revert_onedrive_policies, OneDrivePlan, OneDriveRemovalOptions, OneDriveReport, OneDriveStatus,
+};
 use crate::planner::build_plan;
 use crate::restorer::restore_journal;
 
@@ -158,5 +162,38 @@ impl UwpEngine {
         report: &AntiResurrectionReport,
     ) -> Result<(), CoreError> {
         revert_anti_resurrection(report, self.backends.registry.as_ref())
+    }
+
+    /// Detects Microsoft OneDrive installation, running processes, setup binary path, and policy state.
+    pub fn onedrive_status(&self) -> OneDriveStatus {
+        detect_onedrive_status(
+            self.backends.onedrive.as_ref(),
+            self.backends.registry.as_ref(),
+        )
+    }
+
+    /// Builds a dry-run preview plan for removing Microsoft OneDrive.
+    pub fn plan_onedrive_removal(&self, options: &OneDriveRemovalOptions) -> OneDrivePlan {
+        let status = self.onedrive_status();
+        plan_onedrive_removal(&status, options)
+    }
+
+    /// Uninstalls Microsoft OneDrive via `OneDriveSetup.exe /uninstall` and applies optional policies.
+    pub fn remove_onedrive(
+        &self,
+        options: &OneDriveRemovalOptions,
+        cancel: &AtomicBool,
+    ) -> Result<OneDriveReport, CoreError> {
+        remove_onedrive(options, &self.backends, cancel)
+    }
+
+    /// Reverts OneDrive policy changes recorded in `report`.
+    pub fn revert_onedrive_policies(&self, report: &OneDriveReport) -> Result<(), CoreError> {
+        revert_onedrive_policies(report, self.backends.registry.as_ref())
+    }
+
+    /// Reinstalls Microsoft OneDrive by executing `OneDriveSetup.exe` when present on disk.
+    pub fn reinstall_onedrive(&self, cancel: &AtomicBool) -> Result<(String, i32), CoreError> {
+        reinstall_onedrive(&self.backends, cancel)
     }
 }

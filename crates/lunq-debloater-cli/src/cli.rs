@@ -109,6 +109,13 @@ pub enum Commands {
         #[command(subcommand)]
         action: AntiResurrectionAction,
     },
+
+    /// Inspect, uninstall (`OneDriveSetup.exe /uninstall`), or restore Microsoft OneDrive.
+    #[command(name = "onedrive")]
+    OneDrive {
+        #[command(subcommand)]
+        action: OneDriveAction,
+    },
 }
 
 #[derive(clap::Args, Debug)]
@@ -264,6 +271,54 @@ pub enum AntiResurrectionAction {
     },
 }
 
+#[derive(Subcommand, Debug)]
+pub enum OneDriveAction {
+    /// Inspect OneDrive installation status, setup binary path, running PIDs, and policy state.
+    Status,
+
+    /// Uninstall OneDrive via `System32\OneDriveSetup.exe /uninstall` and optionally apply policies.
+    Remove {
+        /// Print the OneDrive removal plan without modifying the system.
+        #[arg(long)]
+        dry_run: bool,
+
+        /// Skip interactive confirmation prompt before uninstalling.
+        #[arg(short = 'y', long)]
+        yes: bool,
+
+        /// Do not create a Windows System Restore Point before uninstalling.
+        #[arg(long)]
+        no_restore_point: bool,
+
+        /// Also set `HKLM\SOFTWARE\Policies\Microsoft\Windows\OneDrive\DisableFileSyncNGSC = 1`.
+        #[arg(long)]
+        disable_policy: bool,
+
+        /// Also remove `OneDriveSetup` autostart from `C:\Users\Default\NTUSER.DAT\...\Run` for new users.
+        #[arg(long)]
+        default_user: bool,
+
+        /// Force running `OneDriveSetup.exe /uninstall` even if OneDrive is not detected as installed.
+        #[arg(long)]
+        force: bool,
+
+        /// Save the resulting JSON report (used later by `onedrive restore --report`).
+        #[arg(long)]
+        report: Option<PathBuf>,
+    },
+
+    /// Revert OneDrive policy changes from a report and optionally re-run `OneDriveSetup.exe`.
+    Restore {
+        /// Path to the JSON report previously written by `onedrive remove --report`.
+        #[arg(long)]
+        report: Option<PathBuf>,
+
+        /// Also launch `OneDriveSetup.exe` to reinstall Microsoft OneDrive.
+        #[arg(long)]
+        reinstall: bool,
+    },
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -373,5 +428,62 @@ mod tests {
         let res =
             Cli::try_parse_from(["lunq-debloater", "remove", "*Clipchamp*", "--default-user"]);
         assert!(res.is_err());
+    }
+
+    #[test]
+    fn parses_onedrive_remove_and_restore_flags() {
+        let cli = Cli::try_parse_from([
+            "lunq-debloater",
+            "onedrive",
+            "remove",
+            "--dry-run",
+            "--disable-policy",
+            "--default-user",
+            "--force",
+            "--report",
+            "od.json",
+        ])
+        .unwrap();
+
+        match cli.command {
+            Some(Commands::OneDrive {
+                action:
+                    OneDriveAction::Remove {
+                        dry_run,
+                        disable_policy,
+                        default_user,
+                        force,
+                        report,
+                        ..
+                    },
+            }) => {
+                assert!(dry_run);
+                assert!(disable_policy);
+                assert!(default_user);
+                assert!(force);
+                assert_eq!(report, Some(PathBuf::from("od.json")));
+            }
+            other => panic!("Unexpected command: {other:?}"),
+        }
+
+        let restore_cli = Cli::try_parse_from([
+            "lunq-debloater",
+            "onedrive",
+            "restore",
+            "--report",
+            "od.json",
+            "--reinstall",
+        ])
+        .unwrap();
+
+        match restore_cli.command {
+            Some(Commands::OneDrive {
+                action: OneDriveAction::Restore { report, reinstall },
+            }) => {
+                assert_eq!(report, Some(PathBuf::from("od.json")));
+                assert!(reinstall);
+            }
+            other => panic!("Unexpected command: {other:?}"),
+        }
     }
 }

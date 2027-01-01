@@ -6,8 +6,8 @@ use inquire::{Confirm, Select};
 use lunq_debloater_core::{builtin_presets, EnvironmentCheck, Preset, UwpEngine};
 
 use crate::cli::{
-    AntiResurrectionAction, CliInUsePolicy, CliRemovalMode, CliRiskFilter, OutputFormat,
-    RemoveArgs, RestoreArgs, ScanArgs,
+    AntiResurrectionAction, CliInUsePolicy, CliRemovalMode, CliRiskFilter, OneDriveAction,
+    OutputFormat, RemoveArgs, RestoreArgs, ScanArgs,
 };
 use crate::commands;
 use crate::exit_codes::CliExit;
@@ -16,6 +16,7 @@ use crate::exit_codes::CliExit;
 enum MenuAction {
     RemoveInteractive,
     RemovePreset,
+    OneDrive,
     Scan,
     Preflight,
     Restore,
@@ -28,6 +29,7 @@ impl fmt::Display for MenuAction {
         let label = match self {
             Self::RemoveInteractive => "Remove packages (interactive checklist)",
             Self::RemovePreset => "Remove using built-in preset (safe_bloat / gaming_clean)",
+            Self::OneDrive => "Remove Microsoft OneDrive (OneDriveSetup.exe /uninstall)",
             Self::Scan => "Scan installed & provisioned packages",
             Self::Preflight => "System preflight check",
             Self::Restore => "Journals & soft restore",
@@ -49,21 +51,6 @@ impl fmt::Display for ModeChoice {
         match self {
             Self::Safe => f.write_str("Safe (recommended — removable user/store apps only)"),
             Self::Expert => f.write_str("Expert (also allows SystemNonRemovable via EndOfLife)"),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ExecutionChoice {
-    DryRun,
-    Execute,
-}
-
-impl fmt::Display for ExecutionChoice {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::DryRun => f.write_str("Preview plan only (Dry-Run)"),
-            Self::Execute => f.write_str("Execute removal now"),
         }
     }
 }
@@ -143,7 +130,7 @@ fn format_banner(version: &str, env: &EnvironmentCheck) -> String {
     let role = if env.is_elevated {
         "Administrator"
     } else {
-        "Standard User (read-only / Dry-Run only)"
+        "Standard User (read-only)"
     };
     format!(
         "LunqDebloater v{version} | Windows Build {} ({}) | {role}",
@@ -166,7 +153,7 @@ pub fn run(engine: &UwpEngine, quiet: bool, cancel: Arc<AtomicBool>) -> CliExit 
     println!("\n{}", format_banner(env!("CARGO_PKG_VERSION"), &env));
     if !env.is_elevated {
         eprintln!(
-            "Note: running without Administrator privileges. Removal actions will default to Dry-Run preview."
+            "Note: running without Administrator privileges. Re-run as Administrator to remove packages or apply policies."
         );
     }
     println!();
@@ -174,6 +161,7 @@ pub fn run(engine: &UwpEngine, quiet: bool, cancel: Arc<AtomicBool>) -> CliExit 
     let actions = vec![
         MenuAction::RemoveInteractive,
         MenuAction::RemovePreset,
+        MenuAction::OneDrive,
         MenuAction::Scan,
         MenuAction::Preflight,
         MenuAction::Restore,
@@ -197,6 +185,9 @@ pub fn run(engine: &UwpEngine, quiet: bool, cancel: Arc<AtomicBool>) -> CliExit 
             MenuAction::RemovePreset => {
                 run_preset_remove(engine, env.is_elevated, quiet, Arc::clone(&cancel));
             }
+            MenuAction::OneDrive => {
+                run_onedrive(engine, env.is_elevated, Arc::clone(&cancel));
+            }
             MenuAction::Scan => run_scan(engine),
             MenuAction::Preflight => {
                 let _ = commands::preflight::run(engine, OutputFormat::Table);
@@ -215,6 +206,13 @@ fn run_interactive_remove(
     quiet: bool,
     cancel: Arc<AtomicBool>,
 ) {
+    if !is_elevated {
+        eprintln!(
+            "Administrator privileges are required to remove packages. Re-run LunqDebloater as Administrator (or use `lunq-debloater remove --dry-run` for preview)."
+        );
+        return;
+    }
+
     let mode_choice = match Select::new(
         "Select removal mode:",
         vec![ModeChoice::Safe, ModeChoice::Expert],
@@ -223,22 +221,6 @@ fn run_interactive_remove(
     {
         Ok(m) => m,
         Err(_) => return,
-    };
-
-    let dry_run = if is_elevated {
-        match Select::new(
-            "Execution mode:",
-            vec![ExecutionChoice::Execute, ExecutionChoice::DryRun],
-        )
-        .prompt()
-        {
-            Ok(ExecutionChoice::DryRun) => true,
-            Ok(ExecutionChoice::Execute) => false,
-            Err(_) => return,
-        }
-    } else {
-        eprintln!("Not elevated — running interactive selection in Dry-Run preview mode.");
-        true
     };
 
     let in_use_choice = match Select::new(
@@ -263,7 +245,7 @@ fn run_interactive_remove(
             InUseChoice::Defer => CliInUsePolicy::Defer,
             InUseChoice::Terminate => CliInUsePolicy::Terminate,
         },
-        dry_run,
+        dry_run: false,
         yes: false,
         no_restore_point: false,
         allow_store: false,
@@ -278,26 +260,17 @@ fn run_interactive_remove(
 }
 
 fn run_preset_remove(engine: &UwpEngine, is_elevated: bool, quiet: bool, cancel: Arc<AtomicBool>) {
+    if !is_elevated {
+        eprintln!(
+            "Administrator privileges are required to remove packages. Re-run LunqDebloater as Administrator (or use `lunq-debloater remove --dry-run` for preview)."
+        );
+        return;
+    }
+
     let choices = build_preset_choices(&builtin_presets());
     let selected = match Select::new("Select a built-in preset:", choices).prompt() {
         Ok(c) => c,
         Err(_) => return,
-    };
-
-    let dry_run = if is_elevated {
-        match Select::new(
-            "Execution mode:",
-            vec![ExecutionChoice::DryRun, ExecutionChoice::Execute],
-        )
-        .prompt()
-        {
-            Ok(ExecutionChoice::DryRun) => true,
-            Ok(ExecutionChoice::Execute) => false,
-            Err(_) => return,
-        }
-    } else {
-        eprintln!("Not elevated — running preset in Dry-Run preview mode.");
-        true
     };
 
     let (anti_resurrection, default_user) = match Confirm::new(
@@ -328,7 +301,7 @@ fn run_preset_remove(engine: &UwpEngine, is_elevated: bool, quiet: bool, cancel:
         interactive: false,
         mode: CliRemovalMode::Safe,
         in_use: CliInUsePolicy::Defer,
-        dry_run,
+        dry_run: false,
         yes: false,
         no_restore_point: false,
         allow_store: false,
@@ -340,6 +313,69 @@ fn run_preset_remove(engine: &UwpEngine, is_elevated: bool, quiet: bool, cancel:
     };
 
     let _ = commands::remove::run(engine, &args, OutputFormat::Table, quiet, cancel);
+}
+
+fn run_onedrive(engine: &UwpEngine, is_elevated: bool, cancel: Arc<AtomicBool>) {
+    let status = engine.onedrive_status();
+    crate::output::print_onedrive_status(&status, OutputFormat::Table);
+    println!();
+
+    if !is_elevated {
+        eprintln!(
+            "Administrator privileges are required to uninstall OneDrive. Re-run LunqDebloater as Administrator (or use `lunq-debloater onedrive remove --dry-run` for preview)."
+        );
+        return;
+    }
+
+    let already_removed = !status.installed && status.running_pids.is_empty();
+    if already_removed {
+        println!("Microsoft OneDrive is already uninstalled.");
+        match Confirm::new(
+            "OneDrive is not installed. Configure OneDrive policies (DisableFileSyncNGSC / Default User) anyway?",
+        )
+        .with_default(false)
+        .prompt()
+        {
+            Ok(true) => {}
+            Ok(false) | Err(_) => return,
+        }
+    }
+
+    let disable_policy = match Confirm::new(
+        r"Disable OneDrive via Group Policy (HKLM\...\OneDrive\DisableFileSyncNGSC = 1)?",
+    )
+    .with_default(false)
+    .prompt()
+    {
+        Ok(v) => v,
+        Err(_) => return,
+    };
+
+    let default_user = match Confirm::new(
+        r"Remove OneDriveSetup autostart from C:\Users\Default\NTUSER.DAT for new users?",
+    )
+    .with_default(false)
+    .prompt()
+    {
+        Ok(v) => v,
+        Err(_) => return,
+    };
+
+    if already_removed && !disable_policy && !default_user {
+        println!("No actions selected.");
+        return;
+    }
+
+    let action = OneDriveAction::Remove {
+        dry_run: false,
+        yes: false,
+        no_restore_point: false,
+        disable_policy,
+        default_user,
+        force: false,
+        report: None,
+    };
+    let _ = commands::onedrive::run(engine, &action, OutputFormat::Table, cancel);
 }
 
 fn run_scan(engine: &UwpEngine) {

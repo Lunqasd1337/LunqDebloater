@@ -12,6 +12,7 @@ use crate::model::{
     EnvironmentCheck, ExecutionReport, InUsePolicy, PackageInfo, ProgressEvent, RemovalMode,
     RemovalPlan, RestoreOutcome, ScanOptions,
 };
+use crate::onedrive::{OneDrivePlan, OneDriveRemovalOptions, OneDriveReport, OneDriveStatus};
 
 /// Optional `tokio` async wrapper around `UwpEngine`.
 /// All blocking WinRT/COM work runs inside `tokio::task::spawn_blocking`
@@ -112,6 +113,34 @@ impl AsyncUwpEngine {
     ) -> Result<AntiResurrectionReport, CoreError> {
         let engine = Arc::clone(&self.inner);
         tokio::task::spawn_blocking(move || engine.apply_anti_resurrection(&family_names, &config))
+            .await
+            .map_err(|e| CoreError::Platform(format!("Tokio join error: {e}")))?
+    }
+
+    pub async fn onedrive_status(&self) -> Result<OneDriveStatus, CoreError> {
+        let engine = Arc::clone(&self.inner);
+        tokio::task::spawn_blocking(move || engine.onedrive_status())
+            .await
+            .map_err(|e| CoreError::Platform(format!("Tokio join error: {e}")))
+    }
+
+    pub async fn plan_onedrive_removal(
+        &self,
+        options: OneDriveRemovalOptions,
+    ) -> Result<OneDrivePlan, CoreError> {
+        let engine = Arc::clone(&self.inner);
+        tokio::task::spawn_blocking(move || engine.plan_onedrive_removal(&options))
+            .await
+            .map_err(|e| CoreError::Platform(format!("Tokio join error: {e}")))
+    }
+
+    pub async fn remove_onedrive(
+        &self,
+        options: OneDriveRemovalOptions,
+        cancel: Arc<AtomicBool>,
+    ) -> Result<OneDriveReport, CoreError> {
+        let engine = Arc::clone(&self.inner);
+        tokio::task::spawn_blocking(move || engine.remove_onedrive(&options, cancel.as_ref()))
             .await
             .map_err(|e| CoreError::Platform(format!("Tokio join error: {e}")))?
     }
