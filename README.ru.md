@@ -8,10 +8,10 @@
 [![Platform](https://img.shields.io/badge/Windows%2011-24H2--26H2-0078D6?logo=windows)](https://github.com/Lunqasd1337/LunqDebloater/releases)
 [![Rust](https://img.shields.io/badge/Rust-2021-orange?logo=rust)](Cargo.toml)
 
-Нативная утилита и Rust-библиотека для удаления UWP/MSIX-приложений в **Windows 11 (24H2–26H2)** на базе **`windows-rs` `0.58`**.  
+Нативная утилита и Rust-библиотека для удаления UWP/MSIX-приложений в **Windows 11 (24H2–26H2, редакции Pro+ — Pro / Enterprise / Education)** на базе **`windows-rs` `0.58`**.  
 Работает напрямую с нативными API Windows — **без PowerShell-скриптов**, **без устаревшего WMIC** и **без прямой правки SQLite-базы `StateRepository-Machine.srd`**.
 
-Проверена на живой **Windows 11 Build `26300` Enterprise (26H2)**, покрыта автоматизированными тестами на моках и собирается через GitHub Actions.
+Проверена на живой **Windows 11 Build `26300` (26H2, Pro / Enterprise)**, покрыта автоматизированными тестами на моках и собирается через GitHub Actions.
 
 ---
 
@@ -554,7 +554,7 @@ cmd.exe /c 'call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Aux
 3. **Уровень 3 — удаление и откат одного Store-приложения (терминал от имени администратора):**  
    Выполните `remove *ZuneMusic*`, проверьте `Get-AppxPackage -AllUsers *ZuneMusic*`, затем запустите `restore --list` и `restore --latest`.
 4. **Уровень 4 — `Expert`-режим и `Anti-Resurrection` (Windows Sandbox / Hyper-V VM):**  
-   Соберите релизный бинарник (`target\release\lunq-debloater.exe`), скопируйте его в **Windows Sandbox** (доступна в Windows 11 Enterprise) или **Hyper-V VM со снапшотом** и проверьте `--mode expert --in-use terminate -vv`, отмену по `Ctrl+C` (`exit 130`) и `anti-resurrection apply/revert`.
+   Соберите релизный бинарник (`target\release\lunq-debloater.exe`), скопируйте его в **Windows Sandbox** (доступна в Windows 11 Pro+) или **Hyper-V VM со снапшотом** и проверьте `--mode expert --in-use terminate -vv`, отмену по `Ctrl+C` (`exit 130`) и `anti-resurrection apply/revert`.
 
 ---
 

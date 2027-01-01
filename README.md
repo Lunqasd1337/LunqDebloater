@@ -8,10 +8,10 @@
 [![Platform](https://img.shields.io/badge/Windows%2011-24H2--26H2-0078D6?logo=windows)](https://github.com/Lunqasd1337/LunqDebloater/releases)
 [![Rust](https://img.shields.io/badge/Rust-2021-orange?logo=rust)](Cargo.toml)
 
-Native **Windows 11 (24H2–26H2)** UWP/MSIX debloater written in **Rust** (`windows-rs` `0.58`).  
+Native **Windows 11 (24H2–26H2, Pro+ — Pro / Enterprise / Education)** UWP/MSIX debloater written in **Rust** (`windows-rs` `0.58`).  
 Calls native Windows APIs directly — **no PowerShell scripts**, **no deprecated WMIC**, and **no direct SQLite edits to `StateRepository-Machine.srd`**.
 
-Tested on live **Windows 11 Build `26300` Enterprise (26H2)** with a full mock-based automated test suite and GitHub Actions CI/Release pipeline.
+Tested on live **Windows 11 Build `26300` (26H2, Pro / Enterprise)** with a full mock-based automated test suite and GitHub Actions CI/Release pipeline.
 
 ---
 
@@ -554,7 +554,7 @@ cmd.exe /c 'call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Aux
 3. **Level 3 — Single Safe App Removal & Restore (elevated terminal):**  
    Test `remove *ZuneMusic*`, confirm with `Get-AppxPackage -AllUsers *ZuneMusic*`, then run `restore --list` and `restore --latest`.
 4. **Level 4 — Full `Expert` & `Anti-Resurrection` Testing (Windows Sandbox / Hyper-V VM):**  
-   Build `--release`, copy `target\release\lunq-debloater.exe` into **Windows Sandbox** (available on Windows 11 Enterprise) or a **Hyper-V VM snapshot**, and test `--mode expert --in-use terminate -vv`, `Ctrl+C` cancellation (`exit 130`), and `anti-resurrection apply/revert`.
+   Build `--release`, copy `target\release\lunq-debloater.exe` into **Windows Sandbox** (available on Windows 11 Pro+) or a **Hyper-V VM snapshot**, and test `--mode expert --in-use terminate -vv`, `Ctrl+C` cancellation (`exit 130`), and `anti-resurrection apply/revert`.
 
 ---
 
