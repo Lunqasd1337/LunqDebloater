@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use windows::core::PWSTR;
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::System::Diagnostics::ToolHelp::{
@@ -5,12 +7,25 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
 };
 use windows::Win32::System::Threading::{
     GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, TerminateProcess,
-    PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+    WaitForSingleObject, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
 };
 
 use crate::backend::ProcessBackend;
 use crate::error::CoreError;
 use crate::native::from_wide_null;
+
+const PROCESS_EXIT_WAIT_BUDGET: Duration = Duration::from_secs(3);
+
+struct HandleGuard(HANDLE);
+
+impl Drop for HandleGuard {
+    fn drop(&mut self) {
+        if !self.0.is_invalid() && !self.0 .0.is_null() {
+            let _ = unsafe { CloseHandle(self.0) };
+        }
+    }
+}
 
 pub struct NativeProcessBackend;
 
@@ -38,11 +53,13 @@ impl ProcessBackend for NativeProcessBackend {
 
         let current_pid = unsafe { GetCurrentProcessId() };
         let mut terminated = Vec::new();
+        let mut wait_handles: Vec<HandleGuard> = Vec::new();
 
         unsafe {
             let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).map_err(|e| {
                 CoreError::Platform(format!("CreateToolhelp32Snapshot failed: {e}"))
             })?;
+            let _snap_guard = HandleGuard(snapshot);
 
             let mut entry = PROCESSENTRY32W {
                 dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
@@ -55,10 +72,13 @@ impl ProcessBackend for NativeProcessBackend {
                     // Never terminate System Idle (0), System (4), or ourselves.
                     if pid != 0 && pid != 4 && pid != current_pid {
                         if let Some(image_path) = query_image_path(pid) {
-                            if image_path.to_ascii_lowercase().starts_with(&prefix)
-                                && terminate_pid(pid)
-                            {
-                                terminated.push(pid);
+                            if image_path.to_ascii_lowercase().starts_with(&prefix) {
+                                if let Some(wait_handle) = terminate_pid(pid) {
+                                    terminated.push(pid);
+                                    if let Some(guard) = wait_handle {
+                                        wait_handles.push(guard);
+                                    }
+                                }
                             }
                         }
                     }
@@ -68,8 +88,20 @@ impl ProcessBackend for NativeProcessBackend {
                     }
                 }
             }
+        }
 
-            let _ = CloseHandle(snapshot);
+        // Wait for terminated processes to actually exit and release file handles inside
+        // the package directory before WinRT RemovePackageWithOptionsAsync runs.
+        if !wait_handles.is_empty() {
+            let deadline = Instant::now() + PROCESS_EXIT_WAIT_BUDGET;
+            for guard in &wait_handles {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                let timeout_ms = remaining.as_millis().min(u32::MAX as u128) as u32;
+                if timeout_ms == 0 {
+                    break;
+                }
+                let _ = unsafe { WaitForSingleObject(guard.0, timeout_ms) };
+            }
         }
 
         Ok(terminated)
@@ -79,6 +111,7 @@ impl ProcessBackend for NativeProcessBackend {
 fn query_image_path(pid: u32) -> Option<String> {
     unsafe {
         let handle: HANDLE = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let _guard = HandleGuard(handle);
         let mut buf = vec![0u16; 1024];
         let mut len = buf.len() as u32;
         let ok = QueryFullProcessImageNameW(
@@ -88,18 +121,24 @@ fn query_image_path(pid: u32) -> Option<String> {
             &mut len,
         )
         .is_ok();
-        let _ = CloseHandle(handle);
         ok.then(|| from_wide_null(&buf[..len as usize]))
     }
 }
 
-fn terminate_pid(pid: u32) -> bool {
+/// Terminates `pid` and returns `Some(Some(handle))` when the caller can wait on process exit,
+/// `Some(None)` if terminated without `SYNCHRONIZE` access, or `None` if termination failed.
+fn terminate_pid(pid: u32) -> Option<Option<HandleGuard>> {
     unsafe {
-        let Ok(handle) = OpenProcess(PROCESS_TERMINATE, false, pid) else {
-            return false;
-        };
-        let ok = TerminateProcess(handle, 1).is_ok();
-        let _ = CloseHandle(handle);
-        ok
+        if let Ok(handle) = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid) {
+            let guard = HandleGuard(handle);
+            if TerminateProcess(guard.0, 1).is_ok() {
+                return Some(Some(guard));
+            }
+            return None;
+        }
+
+        let handle = OpenProcess(PROCESS_TERMINATE, false, pid).ok()?;
+        let guard = HandleGuard(handle);
+        TerminateProcess(guard.0, 1).is_ok().then_some(None)
     }
 }

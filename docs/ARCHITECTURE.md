@@ -77,6 +77,10 @@ preflight.is_elevated == false ──► Err(CoreError::ElevationRequired)
 create_restore_point == true ──► srclient.dll::SRSetRestorePointW (soft fail: DisabledBySystem)
          │
          ▼
+if TerminateRunning && items.len() > 1:
+  pre-terminate processes across all planned items (TerminateProcess + WaitForSingleObject)
+         │
+         ▼
 for each item in plan.items:
   if cancel.load() ──► Err(CoreError::Cancelled)
   [A] DeprovisionWinRt? ──► PackageManager::DeprovisionPackageForAllUsersAsync
@@ -84,10 +88,11 @@ for each item in plan.items:
   [B] MarkAppxAllUserStore? (Expert + SystemNonRemovable)
          └─ run_as_trusted_installer { Deprovisioned\<PFN>, EndOfLife\<SID>\<FullName> } -> RevertToSelf
   [C] InUsePolicy::TerminateRunning?
-         └─ terminate_processes_in_dir(installed_path) (skip PID 0, PID 4, self)
-  [D] RemovePackageWithOptionsAsync(full_name, RemoveForAllUsers | optional Defer)
+         └─ terminate_processes_in_dir(installed_path) (skip PID 0, PID 4, self; wait for exit)
+  [D] RemovePackageWithOptionsAsync(full_name, RemoveForAllUsers)  # immediate first
          ├─ Expert + 0x80073CFA & ![B] yet ──► run [B] -> retry [D] once
-         ├─ !defer & 0x80073D02 ──► retry [D] with DeferRemovalWhenPackagesAreInUse -> DeferredUntilReboot
+         ├─ TerminateRunning + 0x80073D02 & new PID killed ──► retry [D] immediate once
+         ├─ 0x80073D02 ──► retry [D] with DeferRemovalWhenPackagesAreInUse -> DeferredUntilReboot
          └─ on final failure ──► EvtQuery(ActivityId) -> PackageExecutionOutcome::Failed
   [E] Append JournalEntry to RemovalJournal
 ```
