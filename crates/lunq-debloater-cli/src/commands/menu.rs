@@ -78,9 +78,9 @@ impl fmt::Display for InUseChoice {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Defer => f.write_str("Defer until reboot if app is running (safe default)"),
-            Self::Terminate => {
-                f.write_str("Terminate running app processes first (needed for Widgets / background apps)")
-            }
+            Self::Terminate => f.write_str(
+                "Terminate running app processes first (needed for Widgets / background apps)",
+            ),
         }
     }
 }
