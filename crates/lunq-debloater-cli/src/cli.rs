@@ -25,7 +25,7 @@ pub struct Cli {
     pub quiet: bool,
 
     #[command(subcommand)]
-    pub command: Commands,
+    pub command: Option<Commands>,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
@@ -287,7 +287,7 @@ mod tests {
         assert_eq!(cli.format, OutputFormat::Json);
         assert_eq!(cli.verbose, 2);
         match cli.command {
-            Commands::Remove(args) => {
+            Some(Commands::Remove(args)) => {
                 assert_eq!(args.preset.as_deref(), Some("gaming_clean"));
                 assert!(args.dry_run);
                 assert_eq!(args.mode, CliRemovalMode::Safe);
@@ -295,6 +295,13 @@ mod tests {
             }
             other => panic!("Unexpected command: {other:?}"),
         }
+    }
+
+    #[test]
+    fn parses_no_subcommand_for_interactive_menu() {
+        let cli = Cli::try_parse_from(["lunq-debloater"]).unwrap();
+        assert!(cli.command.is_none());
+        assert_eq!(cli.format, OutputFormat::Table);
     }
 
     #[test]
@@ -323,14 +330,14 @@ mod tests {
         .unwrap();
 
         match cli.command {
-            Commands::AntiResurrection {
+            Some(Commands::AntiResurrection {
                 action:
                     AntiResurrectionAction::Apply {
                         enterprise_policy,
                         default_user,
                         ..
                     },
-            } => {
+            }) => {
                 assert!(default_user);
                 assert_eq!(enterprise_policy, vec!["Clipchamp.Clipchamp_yxz26nhyzhsrt"]);
             }
@@ -352,7 +359,7 @@ mod tests {
         .unwrap();
 
         match cli.command {
-            Commands::Remove(args) => {
+            Some(Commands::Remove(args)) => {
                 assert!(args.anti_resurrection);
                 assert!(args.default_user);
                 assert!(args.dry_run);

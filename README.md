@@ -15,20 +15,41 @@ Tested on live **Windows 11 Build `26300` Enterprise (26H2)** with a full mock-b
 
 ---
 
-## Quick Start (Download)
+## Quick Start
+
+### One-Line Launch (PowerShell, WinUtil-style)
+
+Open **PowerShell** and run:
+
+```powershell
+irm "https://raw.githubusercontent.com/Lunqasd1337/LunqDebloater/main/scripts/run.ps1" | iex
+```
+
+`scripts/run.ps1` downloads the latest `lunq-debloater.exe` from GitHub Releases into `%LOCALAPPDATA%\LunqDebloater\bin`, verifies its SHA-256 against `SHA256SUMS.txt`, automatically requests Administrator privileges (UAC), and opens the interactive menu. *(PowerShell is used only as an optional one-line downloader; all package operations run natively via Rust/WinRT/DISM/Win32 APIs.)*
+
+Optional launcher flags:
+```powershell
+# Install into User PATH so `lunq-debloater` works from any terminal
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/Lunqasd1337/LunqDebloater/main/scripts/run.ps1"))) -Install
+
+# Run a read-only / dry-run command without UAC elevation
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/Lunqasd1337/LunqDebloater/main/scripts/run.ps1"))) -NoElevate -CommandArgs "remove", "--preset", "safe_bloat", "--dry-run"
+```
+
+### Manual Download
 
 1. Download the latest `lunq-debloater.exe` (or `LunqDebloater-v*-windows-x86_64.zip`) and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/Lunqasd1337/LunqDebloater/releases).
 2. *(Optional)* Verify the SHA-256 checksum in PowerShell:
    ```powershell
    Get-FileHash .\lunq-debloater.exe -Algorithm SHA256
    ```
-3. Inspect your system and preview a removal plan safely without Administrator rights:
+3. Run `.\lunq-debloater.exe` without arguments in an interactive terminal to open the main menu, or inspect your system safely without Administrator rights:
    ```powershell
    .\lunq-debloater.exe preflight
    .\lunq-debloater.exe scan --risk removable
    .\lunq-debloater.exe remove --preset safe_bloat --dry-run
    ```
-4. To execute removals, run an **elevated** terminal (or use `remove --interactive` for a multi-select checklist).
+4. To execute removals manually, run an **elevated** terminal (or use `remove --interactive` for a multi-select checklist).
 
 > [!NOTE]
 > Unsigned builds calling native WinRT/DISM/token APIs may trigger SmartScreen or Defender heuristics — see [SECURITY.md](SECURITY.md) or build reproducibly from source via `cargo build --release --locked -p lunq-debloater-cli`.
@@ -37,7 +58,7 @@ Tested on live **Windows 11 Build `26300` Enterprise (26H2)** with a full mock-b
 
 ## Table of Contents
 
-- [Quick Start (Download)](#quick-start-download)
+- [Quick Start](#quick-start)
 - [Why Native Windows APIs](#why-native-windows-apis)
 - [Workspace Architecture & Module Map](#workspace-architecture--module-map)
 - [Core Capabilities (`lunq-debloater-core`)](#core-capabilities-lunq-debloater-core)
@@ -85,6 +106,8 @@ LunqDebloater/
 ├── Cargo.toml                                  # Workspace root & shared dependency versions
 ├── README.md                                   # English documentation
 ├── README.ru.md                                # Russian documentation
+├── scripts/
+│   └── run.ps1                                 # One-line PowerShell launcher (SHA-256 verify + cache + UAC)
 └── crates/
     ├── lunq-debloater-core/                    # Core library (std sync + optional `tokio` feature)
     │   ├── Cargo.toml
@@ -133,6 +156,7 @@ LunqDebloater/
             ├── journal_store.rs                # `%LOCALAPPDATA%\LunqDebloater\journals\` manager
             └── commands/
                 ├── mod.rs
+                ├── menu.rs
                 ├── preflight.rs
                 ├── scan.rs
                 ├── presets.rs
@@ -311,7 +335,8 @@ On Home/Pro editions, `apply_enterprise_store_policy` is cleanly skipped and doc
 ## Complete CLI Reference (`lunq-debloater.exe`)
 
 ### Design Principles
-- **`asInvoker` UAC policy:** Does **not** embed `requireAdministrator`. `--help`, `preflight`, `scan`, `presets`, and `remove --dry-run` work in standard terminals and pipes. Mutating commands check elevation explicitly and return exit code `3`.
+- **`asInvoker` UAC policy:** Does **not** embed `requireAdministrator`. `--help`, `preflight`, `scan`, `presets`, and `remove --dry-run` work in standard terminals and pipes. Mutating commands check elevation explicitly and return exit code `3`. When launched via `scripts/run.ps1`, UAC elevation is requested automatically unless `-NoElevate` is passed.
+- **Interactive main menu:** Running `lunq-debloater.exe` with no subcommand in an interactive terminal opens a `inquire`-powered main menu (interactive removal, built-in presets, scan, preflight, journals/restore, anti-resurrection). In non-interactive pipes or with `--format json`, it prints help/error without blocking.
 - **Strict stream separation:** Tables and JSON go exclusively to **`stdout`**. `tracing` logs (`-v` / `-vv` / `RUST_LOG`) and `indicatif` progress bars go exclusively to **`stderr`**.
 - **Two-stage `Ctrl+C`:** First `Ctrl+C` sets the cancellation `AtomicBool` (calling `IAsyncInfo::Cancel()` on the active WinRT operation). Second `Ctrl+C` force-exits with code `130`.
 

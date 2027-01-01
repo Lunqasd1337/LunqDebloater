@@ -5,22 +5,38 @@ mod journal_store;
 mod output;
 mod progress;
 
-use std::io;
+use std::io::{self, IsTerminal};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use clap::Parser;
+use clap::{CommandFactory, Parser};
 use lunq_debloater_core::UwpEngine;
 use tracing_subscriber::EnvFilter;
 
-use crate::cli::{Cli, Commands};
+use crate::cli::{Cli, Commands, OutputFormat};
 use crate::exit_codes::{exit_code_for_error, CliExit};
 use crate::output::print_error;
 
 fn main() -> ExitCode {
     let args = Cli::parse();
     init_tracing(args.verbose);
+
+    if args.command.is_none() {
+        if args.format == OutputFormat::Json {
+            print_error(
+                "No subcommand provided. Interactive menu is unavailable with --format json.",
+                CliExit::Error as u8,
+                args.format,
+            );
+            return ExitCode::from(CliExit::Error);
+        }
+        if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+            let _ = Cli::command().print_help();
+            println!();
+            return ExitCode::from(CliExit::Error);
+        }
+    }
 
     let cancel = Arc::new(AtomicBool::new(false));
     install_ctrlc_handler(Arc::clone(&cancel));
@@ -35,16 +51,17 @@ fn main() -> ExitCode {
     };
 
     let exit = match &args.command {
-        Commands::Preflight => commands::preflight::run(&engine, args.format),
-        Commands::Scan(scan_args) => commands::scan::run(&engine, scan_args, args.format),
-        Commands::Presets { action } => commands::presets::run(action, args.format),
-        Commands::Remove(remove_args) => {
+        None => commands::menu::run(&engine, args.quiet, cancel),
+        Some(Commands::Preflight) => commands::preflight::run(&engine, args.format),
+        Some(Commands::Scan(scan_args)) => commands::scan::run(&engine, scan_args, args.format),
+        Some(Commands::Presets { action }) => commands::presets::run(action, args.format),
+        Some(Commands::Remove(remove_args)) => {
             commands::remove::run(&engine, remove_args, args.format, args.quiet, cancel)
         }
-        Commands::Restore(restore_args) => {
+        Some(Commands::Restore(restore_args)) => {
             commands::restore::run(&engine, restore_args, args.format)
         }
-        Commands::AntiResurrection { action } => {
+        Some(Commands::AntiResurrection { action }) => {
             commands::anti_resurrection::run(&engine, action, args.format)
         }
     };

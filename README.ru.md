@@ -15,20 +15,41 @@
 
 ---
 
-## Быстрый старт (скачивание)
+## Быстрый старт
+
+### Запуск одной командой (PowerShell, как в WinUtil)
+
+Откройте **PowerShell** и выполните:
+
+```powershell
+irm "https://raw.githubusercontent.com/Lunqasd1337/LunqDebloater/main/scripts/run.ps1" | iex
+```
+
+Скрипт `scripts/run.ps1` скачает актуальный `lunq-debloater.exe` из GitHub Releases в `%LOCALAPPDATA%\LunqDebloater\bin`, проверит его контрольную сумму SHA-256 по `SHA256SUMS.txt`, автоматически запросит права администратора (UAC) и откроет интерактивное меню. *(PowerShell используется только как опциональный загрузчик бинарника — вся работа с пакетами выполняется нативно через Rust/WinRT/DISM/Win32 API.)*
+
+Дополнительные флаги загрузчика:
+```powershell
+# Добавить в пользовательский PATH, чтобы команда `lunq-debloater` работала в любом терминале
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/Lunqasd1337/LunqDebloater/main/scripts/run.ps1"))) -Install
+
+# Запустить read-only / dry-run команду без запроса UAC
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/Lunqasd1337/LunqDebloater/main/scripts/run.ps1"))) -NoElevate -CommandArgs "remove", "--preset", "safe_bloat", "--dry-run"
+```
+
+### Ручное скачивание
 
 1. Скачайте актуальный `lunq-debloater.exe` (или архив `LunqDebloater-v*-windows-x86_64.zip`) и файл `SHA256SUMS.txt` из раздела [GitHub Releases](https://github.com/Lunqasd1337/LunqDebloater/releases).
 2. *(Опционально)* Проверьте контрольную сумму SHA-256 в PowerShell:
    ```powershell
    Get-FileHash .\lunq-debloater.exe -Algorithm SHA256
    ```
-3. Безопасно проверьте окружение и план удаления (права администратора не требуются):
+3. Запустите `.\lunq-debloater.exe` без аргументов в интерактивном терминале, чтобы открыть главное меню, либо безопасно проверьте окружение без прав администратора:
    ```powershell
    .\lunq-debloater.exe preflight
    .\lunq-debloater.exe scan --risk removable
    .\lunq-debloater.exe remove --preset safe_bloat --dry-run
    ```
-4. Для фактического удаления запустите терминал **от имени администратора** (или используйте интерактивный выбор `remove --interactive`).
+4. Для фактического удаления вручную запустите терминал **от имени администратора** (или используйте интерактивный выбор `remove --interactive`).
 
 > [!NOTE]
 > Неподписанные бинарники, вызывающие нативные WinRT/DISM/token API, могут вызывать предупреждения SmartScreen или Windows Defender — подробнее в [SECURITY.md](SECURITY.md). При желании соберите утилиту из исходников: `cargo build --release --locked -p lunq-debloater-cli`.
@@ -37,7 +58,7 @@
 
 ## Содержание
 
-- [Быстрый старт (скачивание)](#быстрый-старт-скачивание)
+- [Быстрый старт](#быстрый-старт)
 - [Почему нативные API Windows](#почему-нативные-api-windows)
 - [Архитектура workspace и карта модулей](#архитектура-workspace-и-карта-модулей)
 - [Возможности ядра (`lunq-debloater-core`)](#возможности-ядра-lunq-debloater-core)
@@ -85,6 +106,8 @@ LunqDebloater/
 ├── Cargo.toml                                  # Корневой workspace и общие версии зависимостей
 ├── README.md                                   # Английская документация
 ├── README.ru.md                                # Русская документация
+├── scripts/
+│   └── run.ps1                                 # Однострочный загрузчик PowerShell (SHA-256 + кэш + UAC)
 └── crates/
     ├── lunq-debloater-core/                    # Ядро (синхронный std + опциональная фича `tokio`)
     │   ├── Cargo.toml
@@ -133,6 +156,7 @@ LunqDebloater/
             ├── journal_store.rs                # Хранилище `%LOCALAPPDATA%\LunqDebloater\journals\`
             └── commands/
                 ├── mod.rs
+                ├── menu.rs
                 ├── preflight.rs
                 ├── scan.rs
                 ├── presets.rs
@@ -311,7 +335,8 @@ flowchart TD
 ## Полный справочник CLI (`lunq-debloater.exe`)
 
 ### Принципы работы
-- **Манифест `asInvoker`:** бинарник **не** вшивает `requireAdministrator`. Команды `--help`, `preflight`, `scan`, `presets` и `remove --dry-run` работают без запроса UAC и в пайпах. Изменяющие команды проверяют права и возвращают код `3`.
+- **Манифест `asInvoker`:** бинарник **не** вшивает `requireAdministrator`. Команды `--help`, `preflight`, `scan`, `presets` и `remove --dry-run` работают без запроса UAC и в пайпах. Изменяющие команды проверяют права и возвращают код `3`. При запуске через `scripts/run.ps1` права администратора (UAC) запрашиваются автоматически (если не передан `-NoElevate`).
+- **Интерактивное главное меню:** запуск `lunq-debloater.exe` без подкоманды в интерактивном терминале открывает главное меню на базе `inquire` (интерактивное удаление, пресеты, скан, `preflight`, журналы/откат, `anti-resurrection`). В неинтерактивных пайпах или с `--format json` выводится справка/ошибка без ожидания ввода.
 - **Строгое разделение потоков:** таблицы и JSON выводятся только в **`stdout`**. Логи `tracing` (`-v` / `-vv` / `RUST_LOG`) и прогресс-бар `indicatif` — только в **`stderr`**.
 - **Двухэтапное `Ctrl+C`:** первое нажатие выставляет `AtomicBool` (вызов `IAsyncInfo::Cancel()`), повторное — немедленно завершает процесс с кодом `130`.
 
