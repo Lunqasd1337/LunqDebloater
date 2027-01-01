@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Added read-only `Scan Microsoft OneDrive status` entry to the interactive main menu (`commands/menu.rs`).
+
 ### Planned
 - `crates/lunq-debloater-ui` graphical frontend built on top of `lunq-debloater-core`.
 - Optional shared mock crate (`lunq-debloater-testkit`) and black-box CLI E2E test crate.

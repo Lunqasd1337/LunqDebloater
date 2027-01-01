@@ -18,6 +18,7 @@ enum MenuAction {
     RemovePreset,
     OneDrive,
     Scan,
+    OneDriveStatus,
     Preflight,
     Restore,
     AntiResurrection,
@@ -31,6 +32,7 @@ impl fmt::Display for MenuAction {
             Self::RemovePreset => "Remove using built-in preset (safe_bloat / gaming_clean)",
             Self::OneDrive => "Remove Microsoft OneDrive (OneDriveSetup.exe /uninstall)",
             Self::Scan => "Scan installed & provisioned packages",
+            Self::OneDriveStatus => "Scan Microsoft OneDrive status",
             Self::Preflight => "System preflight check",
             Self::Restore => "Journals & soft restore",
             Self::AntiResurrection => "Apply anti-resurrection policies",
@@ -163,6 +165,7 @@ pub fn run(engine: &UwpEngine, quiet: bool, cancel: Arc<AtomicBool>) -> CliExit 
         MenuAction::RemovePreset,
         MenuAction::OneDrive,
         MenuAction::Scan,
+        MenuAction::OneDriveStatus,
         MenuAction::Preflight,
         MenuAction::Restore,
         MenuAction::AntiResurrection,
@@ -189,6 +192,14 @@ pub fn run(engine: &UwpEngine, quiet: bool, cancel: Arc<AtomicBool>) -> CliExit 
                 run_onedrive(engine, env.is_elevated, Arc::clone(&cancel));
             }
             MenuAction::Scan => run_scan(engine),
+            MenuAction::OneDriveStatus => {
+                let _ = commands::onedrive::run(
+                    engine,
+                    &OneDriveAction::Status,
+                    OutputFormat::Table,
+                    Arc::clone(&cancel),
+                );
+            }
             MenuAction::Preflight => {
                 let _ = commands::preflight::run(engine, OutputFormat::Table);
             }
