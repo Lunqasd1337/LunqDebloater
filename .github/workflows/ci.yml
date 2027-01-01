@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    name: Windows (x86_64-pc-windows-msvc)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Initialize MSVC Developer Environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Clippy (core + tokio feature)
+        run: cargo clippy -p lunq-debloater-core --all-targets --features tokio --locked -- -D warnings
+
+      - name: Clippy (workspace)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Run workspace tests
+        run: cargo test --workspace --locked
+
+      - name: Run core tests with tokio feature
+        run: cargo test -p lunq-debloater-core --features tokio --locked
+
+      - name: Build release CLI binary
+        run: cargo build --release --locked -p lunq-debloater-cli
+
+      - name: Read-only CLI smoke checks
+        shell: pwsh
+        run: |
+          $cli = ".\target\release\lunq-debloater.exe"
+          & $cli --version
+          & $cli --help | Out-Null
+
+          $presets = & $cli presets list --format json | ConvertFrom-Json
+          if ($presets.Count -lt 2) {
+            throw "Expected at least 2 built-in presets, got $($presets.Count)"
+          }
+
+          $preflight = & $cli preflight --format json | ConvertFrom-Json
+          if (-not $preflight.windows_build) {
+            throw "Expected preflight windows_build to be populated"
+          }
+          Write-Host "Smoke checks passed (Windows build $($preflight.windows_build), presets: $($presets.Count))"
+
+  linux:
+    name: Linux (cross-platform core & CLI mock tests)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Clippy (core + tokio feature)
+        run: cargo clippy -p lunq-debloater-core --all-targets --features tokio --locked -- -D warnings
+
+      - name: Clippy (workspace)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Run workspace tests
+        run: cargo test --workspace --locked
+
+      - name: Run core tests with tokio feature
+        run: cargo test -p lunq-debloater-core --features tokio --locked

@@ -28,9 +28,8 @@ fn main() {
     let file_ver_num = format!("{major},{minor},{patch},0");
     let file_ver_str = format!("{major}.{minor}.{patch}.0");
 
-    let description = format!(
-        "LunqDebloater v{version} - Native Windows 11 26H2 UWP/MSIX Debloater by {author}"
-    );
+    let description =
+        format!("LunqDebloater v{version} - Native Windows 11 26H2 UWP/MSIX Debloater by {author}");
     let copyright = format!("Copyright (c) 2026 {author}");
 
     let rc_content = format!(
@@ -89,17 +88,45 @@ END
 }
 
 fn locate_rc_exe() -> PathBuf {
-    if Command::new("rc.exe")
-        .arg("/?")
-        .output()
-        .is_ok()
-    {
+    if Command::new("rc.exe").arg("/?").output().is_ok() {
         return PathBuf::from("rc.exe");
     }
 
-    let fallback = Path::new(r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\rc.exe");
-    if fallback.is_file() {
-        return fallback.to_path_buf();
+    let arch_dir = match env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
+        Ok("aarch64") => "arm64",
+        Ok("x86") => "x86",
+        _ => "x64",
+    };
+
+    if let (Ok(sdk_dir), Ok(sdk_ver)) = (env::var("WindowsSdkDir"), env::var("WindowsSDKVersion")) {
+        let candidate = Path::new(&sdk_dir)
+            .join("bin")
+            .join(sdk_ver.trim_end_matches('\\'))
+            .join(arch_dir)
+            .join("rc.exe");
+        if candidate.is_file() {
+            return candidate;
+        }
+    }
+
+    let kits_bin = Path::new(r"C:\Program Files (x86)\Windows Kits\10\bin");
+    if let Ok(entries) = fs::read_dir(kits_bin) {
+        let mut candidates: Vec<(Vec<u32>, PathBuf)> = entries
+            .filter_map(|entry| entry.ok())
+            .filter_map(|entry| {
+                let name = entry.file_name().into_string().ok()?;
+                let parts: Vec<u32> = name
+                    .split('.')
+                    .map(|p| p.parse::<u32>().ok())
+                    .collect::<Option<_>>()?;
+                let rc_path = entry.path().join(arch_dir).join("rc.exe");
+                rc_path.is_file().then_some((parts, rc_path))
+            })
+            .collect();
+        candidates.sort_by(|a, b| b.0.cmp(&a.0));
+        if let Some((_, best)) = candidates.into_iter().next() {
+            return best;
+        }
     }
 
     PathBuf::from("rc.exe")
