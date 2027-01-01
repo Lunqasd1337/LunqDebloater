@@ -1,0 +1,66 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in LunqDebloater on Windows 11
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please include read-only diagnostic output so we can reproduce the issue on the matching Windows 11 build.
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Component
+      options:
+        - lunq-debloater-core
+        - lunq-debloater-cli
+        - Guard / Presets (rules_26h2.rs / presets.rs)
+        - Documentation
+    validations:
+      required: true
+
+  - type: textarea
+    id: preflight
+    attributes:
+      label: Preflight Output (`lunq-debloater preflight --format json`)
+      description: Paste the JSON output showing Windows build, edition, elevation, and service status.
+      placeholder: |
+        {
+          "is_elevated": false,
+          "windows_build": 26300,
+          "windows_edition": "Enterprise",
+          ...
+        }
+      render: json
+    validations:
+      required: true
+
+  - type: input
+    id: command
+    attributes:
+      label: Command & Flags Used
+      placeholder: lunq-debloater remove *ExampleApp* --mode safe --dry-run -vv
+    validations:
+      required: true
+
+  - type: input
+    id: exit_code
+    attributes:
+      label: Exit Code / HRESULT / ActivityId
+      placeholder: "Exit 2 | 0x80073CFA | {xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}"
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Verbose Output (`-vv` stderr log)
+      description: Include the relevant stderr log lines or JSON error object.
+      render: shell
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Expected vs Actual Behavior
+      description: Describe what you expected to happen and what actually happened.
+    validations:
+      required: true

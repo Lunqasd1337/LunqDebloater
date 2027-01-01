@@ -1,0 +1,23 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+
+# Note: Cargo.lock is intentionally tracked for reproducible CLI builds.
+
+# Local removal journals & exported reports
+/lunq-journals/
+*.journal.json
+journal-*.json
+ar.json
+
+# IDE / editor files
+/.vscode/
+/.idea/
+/.vs/
+*.swp
+*.swo
+
+# Windows metadata
+Thumbs.db
+Desktop.ini
+ehthumbs.db

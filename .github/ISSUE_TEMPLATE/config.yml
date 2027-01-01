@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a Security Vulnerability
+    url: https://github.com/Lunqasd1337/LunqDebloater/security/advisories/new
+    about: Please report security vulnerabilities privately via GitHub Security Advisories instead of opening a public issue.
+  - name: Troubleshooting Guide
+    url: https://github.com/Lunqasd1337/LunqDebloater/blob/main/docs/TROUBLESHOOTING.md
+    about: Check HRESULT codes, Event Viewer queries, and recovery steps before opening a bug report.

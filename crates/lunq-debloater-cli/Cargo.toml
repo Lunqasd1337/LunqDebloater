@@ -1,0 +1,27 @@
+[package]
+name = "lunq-debloater-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Command-line interface for LunqDebloater (Windows 11 26H2 UWP/MSIX)"
+
+[[bin]]
+name = "lunq-debloater"
+path = "src/main.rs"
+
+[dependencies]
+lunq-debloater-core = { path = "../lunq-debloater-core" }
+clap = { workspace = true }
+comfy-table = { workspace = true }
+indicatif = { workspace = true }
+inquire = { workspace = true }
+ctrlc = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }

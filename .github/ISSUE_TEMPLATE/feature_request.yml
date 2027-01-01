@@ -1,0 +1,45 @@
+name: Feature / Preset Request
+description: Propose a new feature, CLI flag, or built-in preset / guard rule improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an improvement to **LunqDebloater**!
+        Please describe the use case clearly and note any Windows 11 build-specific considerations.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - lunq-debloater-core (library / engine)
+        - lunq-debloater-cli (CLI UX / commands)
+        - Built-in Presets (presets.rs)
+        - Guard Policy (rules_26h2.rs)
+        - Documentation / Packaging
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What problem does this solve or what workflow would it improve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe the desired CLI command, API, preset pattern, or guard rule.
+    validations:
+      required: true
+
+  - type: textarea
+    id: safety
+    attributes:
+      label: Safety & Compatibility Notes
+      description: Does this touch inbox/system packages, HKLM policies, or specific Windows 11 builds (24H2-26H2)?
