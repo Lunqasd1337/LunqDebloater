@@ -29,7 +29,7 @@ indicatif = "0.17"
 inquire = "0.7"
 ctrlc = { version = "3", features = ["termination"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-windows = { version = "0.58", features = [
+windows = { version = "0.101", features = [
     "Foundation",
     "Foundation_Collections",
     "ApplicationModel",
